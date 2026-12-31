@@ -42,7 +42,8 @@ export function buildLaptopImage() {
   docker("build", "--quiet", "--tag", image, join(import.meta.dirname, "laptop"));
 }
 
-export function handOutLaptop({ employee, role, vendor }) {
+/** `officeDoor` is the folder from `openDoor`. Without it the employee has no office tools. */
+export function handOutLaptop({ employee, role, vendor, officeDoor }) {
   const { cpus, memory } = roles[role];
   const { program, loginVariables, loginFile } = vendors[vendor];
   const approvedSites = [...vendors[vendor].approvedSites, ...roles[role].approvedSites];
@@ -52,13 +53,16 @@ export function handOutLaptop({ employee, role, vendor }) {
 
   // "isolated" matters: a normal internal network still lets a laptop reach every port open on this server.
   docker("network", "create", "--internal", "--opt", "com.docker.network.bridge.gateway_mode_ipv4=isolated", network);
-  docker("run", "--detach", "--rm", "--init", "--name", firewall, "--memory", "128m", "--cap-drop", "ALL",
+  // The firewall starts on the laptop's network, where it listens, and only then gets its way out.
+  docker("run", "--detach", "--rm", "--init", "--name", firewall, "--network", network, "--network-alias", "firewall",
+    "--memory", "128m", "--cap-drop", "ALL", ...(officeDoor ? ["--volume", `${officeDoor}:/office`] : []),
     "--env", `APPROVED_SITES=${approvedSites}`, image, "node", "/firewall.mjs");
-  docker("network", "connect", network, firewall);
+  docker("network", "connect", "bridge", firewall);
   docker("run", "--detach", "--rm", "--init", "--name", laptop, "--hostname", `${employee}-laptop`, "--network", network,
     "--cpus", String(cpus), "--memory", memory, "--memory-swap", memory, "--pids-limit", "512",
     "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-    "--env", `HTTPS_PROXY=http://${firewall}:3128`,
+    // Claude would otherwise also send its office requests through the proxy, as if the office were a website.
+    "--env", "HTTPS_PROXY=http://firewall:3128", "--env", "NO_PROXY=firewall",
     "--volume", `${realpathSync(join(homedir(), ".local/bin", program))}:/usr/local/bin/${program}:ro`,
     image, "sleep", "infinity");
   if (loginFile) {
@@ -68,6 +72,7 @@ export function handOutLaptop({ employee, role, vendor }) {
 
   return {
     workFolder: "/home/node/work",
+    officeUrl: officeDoor && "http://firewall:3128/office",
     firewallLog: () => docker("logs", firewall),
     /** Runs a program on the laptop. Only the named variables cross over, never this machine's environment. */
     spawn(command, args, extraVariables = {}) {

@@ -1,7 +1,7 @@
-// Can this vendor hold a conversation, resume it, be interrupted, show progress and act in the office?
+// Can this vendor hold a conversation, resume it, be interrupted and show progress?
 // Usage: node check-basics.mjs claude|antigravity
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startAntigravity } from "./antigravity.mjs";
@@ -66,18 +66,6 @@ async function showsProgressLive() {
   };
 }
 
-async function actsInTheOffice() {
-  const cwd = workspace();
-  const log = join(cwd, "office.jsonl");
-  writeFileSync(log, "");
-  const officeServer = { command: process.execPath, args: [join(import.meta.dirname, "office-tools.mjs")], env: { OFFICE_LOG: log } };
-  const employee = start({ cwd, officeServer, onEvent() {} });
-  await employee.say("You are the PM of a small startup. The owner wants a dark mode for the settings page. Hand a clear, small task to the developer.");
-  employee.close();
-  const [handOff] = readFileSync(log, "utf8").split("\n").filter(Boolean).map(JSON.parse);
-  return { pass: handOff?.to === "developer", detail: `office received: ${JSON.stringify(handOff)?.slice(0, 200)}` };
-}
-
 function processExists(commandLine) {
   try {
     execFileSync("pgrep", ["-fx", commandLine]);
@@ -99,7 +87,7 @@ function describe(event) {
     .join(", ");
 }
 
-const checks = { resumesAConversation, canBeInterrupted, showsProgressLive, actsInTheOffice };
+const checks = { resumesAConversation, canBeInterrupted, showsProgressLive };
 const results = await Promise.all(
   Object.entries(checks).map(async ([name, check]) => [name, await check().catch((error) => ({ pass: false, detail: error.stack }))]),
 );

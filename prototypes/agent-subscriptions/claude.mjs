@@ -10,7 +10,7 @@ export function planLoginEnv(extra = {}) {
   return { HOME, PATH, USER, LANG, ...extra };
 }
 
-export function startClaude({ cwd, resume, officeServer, onEvent, model = "opus", tools = ["Read", "Edit", "Write", "Bash"], env = {}, laptop }) {
+export function startClaude({ cwd, resume, onEvent, model = "opus", tools = ["Read", "Edit", "Write", "Bash"], env = {}, laptop }) {
   const inbox = makeInbox();
   const session = query({
     prompt: inbox.messages(),
@@ -23,7 +23,7 @@ export function startClaude({ cwd, resume, officeServer, onEvent, model = "opus"
       settingSources: [],
       settingsDelivery: "initialize",
       strictMcpConfig: true,
-      mcpServers: officeServer ? { office: officeServer } : {},
+      mcpServers: laptop?.officeUrl ? { office: { type: "http", url: laptop.officeUrl } } : {},
       permissionMode: "dontAsk",
       allowedTools: [...tools, "mcp__office__*"],
       systemPrompt: { type: "preset", preset: "claude_code" },

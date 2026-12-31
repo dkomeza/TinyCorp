@@ -6,7 +6,7 @@ import { antigravityHome } from "./laptop.mjs";
 
 const env = { HOME: antigravityHome, PATH: process.env.PATH, LANG: process.env.LANG };
 
-export function startAntigravity({ cwd, resume, officeServer, onEvent, laptop }) {
+export function startAntigravity({ cwd, resume, onEvent, laptop }) {
   if (laptop) cwd = laptop.workFolder;
   const cli = laptop ? laptop.spawn("agy", ["acp"]) : spawn("agy", ["acp"], { cwd, env, stdio: ["pipe", "pipe", "ignore"] });
   const rpc = connect(cli, { onEvent });
@@ -19,7 +19,7 @@ export function startAntigravity({ cwd, resume, officeServer, onEvent, laptop })
 
   const ready = (async () => {
     await rpc.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
-    const mcpServers = officeServer ? [{ name: "office", command: officeServer.command, args: officeServer.args, env: Object.entries(officeServer.env).map(([name, value]) => ({ name, value })) }] : [];
+    const mcpServers = laptop?.officeUrl ? [{ type: "http", name: "office", url: laptop.officeUrl, headers: [] }] : [];
     if (resume) await rpc.request("session/resume", { sessionId: resume, cwd, mcpServers });
     else ({ sessionId } = await rpc.request("session/new", { cwd, mcpServers }));
   })();

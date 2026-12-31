@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "node check-basics.mjs claude && node check-basics.mjs antigravity && node check-limits.mjs && node check-laptop.mjs && node check-shared-login.mjs"
+    "check": "node check-basics.mjs claude && node check-basics.mjs antigravity && node check-office.mjs && node check-limits.mjs && node check-laptop.mjs && node check-shared-login.mjs"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.358",
