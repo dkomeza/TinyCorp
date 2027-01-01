@@ -1,9 +1,18 @@
 import type { ConversationPage } from "@tinycorp/shared/api";
 import { type Conversation, peopleIn, placeFrom, splitMentions } from "@tinycorp/shared/conversations";
 import { BOSS, type Message, type Place, type Recorded } from "@tinycorp/shared/events";
+import { needsYou } from "@tinycorp/shared/needs-you";
 import type { OfficeState } from "@tinycorp/shared/state";
+import { cn } from "cn";
+import { SendHorizontalIcon, XIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, type SubmitEvent, useState } from "react";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@/components/ui/input-group";
+import { SidebarTrigger } from "@/components/ui/sidebar";
 import { linkTo, type Open } from "./address.ts";
+import { NeedsYouCount } from "./needs-you.tsx";
 import { sendMessage, useLoaded } from "./requests.ts";
 
 const MESSAGES_AT_A_TIME = 100;
@@ -23,31 +32,43 @@ export function OpenConversation({ state, open, connected }: { state: OfficeStat
   const { conversation, thread } = open;
   const known = state.conversations[conversation];
   const place = placeFrom(conversation);
-  if (place.kind === "channel" && !known) return <main className="conversation">There is no channel {conversation}.</main>;
-
+  const exists = place.kind === "people" || known !== undefined;
   const shown: Shown = { ...open, known, version: `${connected} ${known?.lastMessage}` };
   return (
-    <>
-      <main className="conversation">
-        <header>
-          <h2>{titleOf(place)}</h2>
+    <div className="flex min-h-0 flex-1">
+      {/* Without room for both, an open thread takes the place of its conversation. */}
+      <section className={cn("flex min-w-0 flex-1 flex-col", thread !== undefined && "max-lg:hidden")}>
+        <PanelHeader>
+          <SidebarTrigger />
+          <NeedsYouCount list={needsYou(state)} />
+          <h2 className="truncate font-semibold">{titleOf(place)}</h2>
           {known?.kind === "channel" && (
-            <p className="quiet">{known.members === "everyone" ? "Everyone" : peopleIn(known, []).join(", ")}</p>
+            <p className="truncate text-sm text-muted-foreground">
+              {known.members === "everyone" ? "Everyone" : peopleIn(known, []).join(", ")}
+            </p>
           )}
-        </header>
-        <Messages key={conversation} {...shown} />
-      </main>
-      {thread !== undefined && (
-        <aside className="conversation" aria-label="Thread">
-          <header>
-            <h2>Thread</h2>
-            <a href={linkTo({ conversation })}>Close</a>
-          </header>
+        </PanelHeader>
+        {exists ? <Messages key={conversation} {...shown} /> : <p className="p-4">There is no channel {conversation}.</p>}
+      </section>
+      {exists && thread !== undefined && (
+        <aside className="flex min-w-0 flex-1 flex-col lg:max-w-md lg:border-l" aria-label="Thread">
+          <PanelHeader>
+            <h2 className="flex-1 font-semibold">Thread</h2>
+            <Button asChild variant="ghost" size="icon-sm">
+              <a href={linkTo({ conversation })} aria-label="Close">
+                <XIcon />
+              </a>
+            </Button>
+          </PanelHeader>
           <Thread key={thread} {...shown} thread={thread} />
         </aside>
       )}
-    </>
+    </div>
   );
+}
+
+function PanelHeader({ children }: { children: ReactNode }) {
+  return <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">{children}</header>;
 }
 
 function Messages({ conversation, known, version }: Shown) {
@@ -57,14 +78,20 @@ function Messages({ conversation, known, version }: Shown) {
   return (
     <>
       <MessageList error={error}>
-        {data?.hasOlder && <button onClick={() => setLimit(limit + MESSAGES_AT_A_TIME)}>Show older messages</button>}
-        {data?.messages.length === 0 && <p className="quiet">No messages yet.</p>}
+        {data?.hasOlder && (
+          <Button variant="outline" size="sm" className="self-center" onClick={() => setLimit(limit + MESSAGES_AT_A_TIME)}>
+            Show older messages
+          </Button>
+        )}
+        {data?.messages.length === 0 && <p className="text-sm text-muted-foreground">No messages yet.</p>}
         {data?.messages.map((message) => (
           <MessageItem key={message.id} message={message}>
             {(message.replies > 0 || canWrite) && (
-              <a href={linkTo({ conversation, thread: message.id })}>
-                {message.replies === 0 ? "Reply in thread" : message.replies === 1 ? "1 reply" : `${message.replies} replies`}
-              </a>
+              <Button asChild variant="link" size="xs" className={cn("px-0", message.replies === 0 && "text-muted-foreground")}>
+                <a href={linkTo({ conversation, thread: message.id })}>
+                  {message.replies === 0 ? "Reply in thread" : message.replies === 1 ? "1 reply" : `${message.replies} replies`}
+                </a>
+              </Button>
             )}
           </MessageItem>
         ))}
@@ -87,30 +114,52 @@ function Thread({ conversation, known, thread, version }: Shown & { thread: numb
 /** Stays at the newest message while you are there, and where you are when you scrolled up. */
 function MessageList({ error, children }: { error?: string; children: ReactNode }) {
   return (
-    <div className="scroll-from-bottom">
-      <div>
+    // Reversed, so the browser itself keeps the newest message in view.
+    <div className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto">
+      <div className="mb-auto flex flex-col gap-4 p-4">
         {children}
-        {error && <p role="alert">{error}</p>}
+        {error && <ErrorText>{error}</ErrorText>}
       </div>
     </div>
+  );
+}
+
+function ErrorText({ children }: { children: string }) {
+  return (
+    <p role="alert" className="text-sm text-destructive">
+      {children}
+    </p>
   );
 }
 
 function MessageItem({ message, children }: { message: Recorded<Message>; children?: ReactNode }) {
   const { from, to, at, task, text } = message;
   return (
-    <article>
-      <strong>{from}</strong>{" "}
-      <span className="quiet">
-        <time dateTime={at}>{new Date(at).toLocaleString()}</time>
-        {task && `, about ${task}`}
-      </span>
-      <p className="message-text">
-        {splitMentions(text, to.kind === "channel" ? to.mentions : []).map((part, index) =>
-          part.mentions ? <mark key={index}>{part.text}</mark> : part.text,
-        )}
-      </p>
-      {children}
+    <article className="flex gap-3 text-sm">
+      <Avatar aria-hidden>
+        <AvatarFallback className={from === BOSS ? "bg-primary text-primary-foreground" : undefined}>{from.charAt(0).toUpperCase()}</AvatarFallback>
+      </Avatar>
+      <div className="min-w-0 flex-1 wrap-anywhere">
+        <div className="flex flex-wrap items-center gap-x-2">
+          <strong className="font-semibold">{from}</strong>
+          <time dateTime={at} className="text-xs text-muted-foreground">
+            {new Date(at).toLocaleString()}
+          </time>
+          {task && <Badge variant="outline">{task}</Badge>}
+        </div>
+        <p className="whitespace-pre-wrap">
+          {splitMentions(text, to.kind === "channel" ? to.mentions : []).map((part, index) =>
+            part.mentions ? (
+              <mark key={index} className="rounded-sm bg-primary/10 px-0.5 font-medium text-foreground">
+                {part.text}
+              </mark>
+            ) : (
+              part.text
+            ),
+          )}
+        </p>
+        {children}
+      </div>
     </article>
   );
 }
@@ -124,7 +173,7 @@ function Composer({ conversation, known, thread }: Omit<Shown, "version">) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();
-  if (!canBossWrite(conversation)) return <p className="quiet">You can read this conversation, but you aren't in it.</p>;
+  if (!canBossWrite(conversation)) return <p className="border-t p-4 text-sm text-muted-foreground">You can read this conversation, but you aren't in it.</p>;
 
   async function send(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -148,18 +197,24 @@ function Composer({ conversation, known, thread }: Omit<Shown, "version">) {
   }
 
   return (
-    <form onSubmit={send}>
-      <textarea
-        aria-label={thread === undefined ? "Message" : "Reply"}
-        placeholder={known?.kind === "channel" ? "Write a message, and @name to get someone's attention" : "Write a message"}
-        rows={2}
-        value={text}
-        readOnly={sending}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={sendOnEnter}
-      />
-      <button disabled={sending || !text.trim()}>Send</button>
-      {error && <p role="alert">{error}</p>}
+    <form onSubmit={send} className="grid gap-2 p-4 pt-0">
+      {error && <ErrorText>{error}</ErrorText>}
+      <InputGroup>
+        <InputGroupTextarea
+          aria-label={thread === undefined ? "Message" : "Reply"}
+          placeholder={known?.kind === "channel" ? "Write a message, and @name to get someone's attention" : "Write a message"}
+          className="max-h-48"
+          value={text}
+          readOnly={sending}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={sendOnEnter}
+        />
+        <InputGroupAddon align="block-end">
+          <InputGroupButton type="submit" variant="default" size="sm" className="ml-auto" disabled={sending || !text.trim()}>
+            Send <SendHorizontalIcon />
+          </InputGroupButton>
+        </InputGroupAddon>
+      </InputGroup>
     </form>
   );
 }

@@ -1,9 +1,11 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { useOpen } from "./address.ts";
 import { OpenConversation } from "./conversation.tsx";
 import { useNotifications } from "./notifications.ts";
-import { Sidebar } from "./sidebar.tsx";
+import { OfficeSidebar } from "./sidebar.tsx";
 import { useOffice } from "./use-office.ts";
 
 function Page() {
@@ -11,20 +13,20 @@ function Page() {
   useNotifications(state);
   const open = useOpen();
   return (
-    <>
-      <h1>TinyCorp</h1>
-      {!connected && (
-        <p className="disconnected" role="status">
-          Not connected to the office. {state && "This is how it was last."}
-        </p>
-      )}
-      {state && (
-        <div className="office">
-          <Sidebar state={state} open={open.conversation} />
-          <OpenConversation state={state} open={open} connected={connected} />
-        </div>
-      )}
-    </>
+    <SidebarProvider className="h-svh">
+      {state && <OfficeSidebar state={state} open={open.conversation} />}
+      <SidebarInset className="min-w-0">
+        {!connected && (
+          <div className="p-2">
+            <Alert role="status">
+              <AlertTitle>Not connected to the office</AlertTitle>
+              {state && <AlertDescription>This is how it was last.</AlertDescription>}
+            </Alert>
+          </div>
+        )}
+        {state && <OpenConversation state={state} open={open} connected={connected} />}
+      </SidebarInset>
+    </SidebarProvider>
   );
 }
 

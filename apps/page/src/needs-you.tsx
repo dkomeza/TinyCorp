@@ -1,9 +1,15 @@
 import { keyOf } from "@tinycorp/shared/conversations";
 import type { Message } from "@tinycorp/shared/events";
 import type { NeedsYou } from "@tinycorp/shared/needs-you";
+import { cn } from "cn";
+import { BellIcon, ClipboardCheckIcon, type LucideIcon, MessageCircleQuestionMarkIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { SidebarMenu, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
 import { chatWith, linkTo } from "./address.ts";
 import { useLoaded } from "./requests.ts";
+import { SidebarLink } from "./sidebar-link.tsx";
 
 type Described = { headline: string; details?: string; link?: string };
 
@@ -27,37 +33,63 @@ export function describeNeed(need: NeedsYou, question?: Message): Described {
   }
 }
 
+const ICONS: Record<NeedsYou["kind"], LucideIcon> = {
+  question: MessageCircleQuestionMarkIcon,
+  approval: ClipboardCheckIcon,
+  failure: TriangleAlertIcon,
+};
+
 export function NeedsYouList({ list }: { list: NeedsYou[] }) {
   return (
-    <>
-      {list.length === 0 && <p className="quiet">Nothing right now</p>}
-      <ul>
+    <div className="grid gap-2">
+      {list.length === 0 && <p className="px-2 text-sm text-muted-foreground">Nothing right now</p>}
+      <SidebarMenu>
         {list.map((need) => (
-          <li key={need.id}>{need.kind === "question" ? <Question need={need} /> : <Need {...describeNeed(need)} />}</li>
+          <SidebarMenuItem key={need.id}>
+            {need.kind === "question" ? <Question need={need} /> : <Need kind={need.kind} {...describeNeed(need)} />}
+          </SidebarMenuItem>
         ))}
-      </ul>
+      </SidebarMenu>
       <NotificationSetting />
-    </>
+    </div>
   );
+}
+
+/** Stands in for the list while the sidebar is out of sight. */
+export function NeedsYouCount({ list }: { list: NeedsYou[] }) {
+  const { isMobile, open } = useSidebar();
+  const canSeeList = !isMobile && open;
+  if (canSeeList || !list.length) return null;
+  return <Badge>{list.length === 1 ? "1 needs you" : `${list.length} need you`}</Badge>;
 }
 
 function Question({ need }: { need: Extract<NeedsYou, { kind: "question" }> }) {
   const { data } = useLoaded<Message>(`/messages/${need.question}`, "");
-  return <Need {...describeNeed(need, data)} />;
+  return <Need kind={need.kind} {...describeNeed(need, data)} />;
 }
 
-function Need({ headline, details, link }: Described) {
+function Need({ kind, headline, details, link }: Described & { kind: NeedsYou["kind"] }) {
+  const Icon = ICONS[kind];
   return (
-    <>
-      {link ? <a href={link}>{headline}</a> : headline}
-      {details && <p className="details quiet">{details}</p>}
-    </>
+    <SidebarLink href={link}>
+      <Icon className={cn("self-start", kind === "failure" && "text-destructive")} />
+      <div className="grid min-w-0 gap-0.5">
+        <p className="font-medium">{headline}</p>
+        {details && <p className="line-clamp-3 text-xs text-muted-foreground">{details}</p>}
+      </div>
+    </SidebarLink>
   );
 }
 
 function NotificationSetting() {
   const [permission, setPermission] = useState(Notification.permission);
   if (permission === "granted") return null;
-  if (permission === "denied") return <p className="quiet">Your browser blocks notifications from the office. Its site settings can allow them.</p>;
-  return <button onClick={async () => setPermission(await Notification.requestPermission())}>Turn on notifications</button>;
+  if (permission === "denied") {
+    return <p className="px-2 text-xs text-muted-foreground">Your browser blocks notifications from the office. Its site settings can allow them.</p>;
+  }
+  return (
+    <Button variant="outline" size="sm" className="mx-2" onClick={async () => setPermission(await Notification.requestPermission())}>
+      <BellIcon /> Turn on notifications
+    </Button>
+  );
 }
