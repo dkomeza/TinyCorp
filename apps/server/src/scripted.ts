@@ -6,8 +6,8 @@ const PM = "pm";
 const DEVELOPER = "developer";
 const GENERAL: Recipients = { kind: "channel", channel: "general", mentions: [] };
 
-/** Both tasks must be new to the office. Each event has to be answered with its id, because replies need it. */
-export function* scriptedDay(exportTask: string, loginTask: string): Generator<OfficeEvent, void, number> {
+/** The tasks must be new to the office. Each event has to be answered with its id, because replies need it. */
+export function* scriptedDay(exportTask: string, loginTask: string, themeTask: string): Generator<OfficeEvent, void, number> {
   const loginChannel = loginTask.toLowerCase();
   yield* [
     { kind: "status", employee: PM, status: { kind: "working" } },
@@ -31,8 +31,11 @@ export function* scriptedDay(exportTask: string, loginTask: string): Generator<O
     { kind: "message", from: PM, to: { kind: "people", people: [DEVELOPER, PM] }, text: "Not sure. Ask the boss, it changes what they see." },
     { kind: "status", employee: PM, status: { kind: "onBreak" } },
     { kind: "task", task: exportTask, by: DEVELOPER, what: "blocked", reason: "needsAnswer" },
-    { kind: "status", employee: DEVELOPER, status: { kind: "inLine" } },
-    { kind: "message", from: DEVELOPER, to: { kind: "people", people: [DEVELOPER, BOSS] }, text: "Should the export include finished tasks?", task: exportTask },
+  ] satisfies OfficeEvent[];
+
+  const exportQuestion = yield { kind: "message", from: DEVELOPER, to: { kind: "people", people: [DEVELOPER, BOSS] }, text: "Should the export include finished tasks?", task: exportTask };
+  yield* [
+    { kind: "status", employee: DEVELOPER, status: { kind: "inLine", question: exportQuestion } },
     { kind: "message", from: BOSS, to: { kind: "people", people: [DEVELOPER, BOSS] }, text: "Yes, all of them.", task: exportTask },
     { kind: "task", task: exportTask, by: DEVELOPER, what: "unblocked" },
     { kind: "status", employee: DEVELOPER, status: { kind: "working" } },
@@ -55,14 +58,25 @@ export function* scriptedDay(exportTask: string, loginTask: string): Generator<O
     { kind: "task", task: exportTask, by: DEVELOPER, what: "sentToReview" },
     { kind: "task", task: exportTask, by: DEVELOPER, what: "putOnDesk" },
     { kind: "task", task: exportTask, by: BOSS, what: "merged" },
-    { kind: "status", employee: DEVELOPER, status: { kind: "usageLimit", resetsAt: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString() } },
+    { kind: "status", employee: PM, status: { kind: "usageLimit", resetsAt: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString() } },
+
+    // From here on, one of each thing that needs the boss stays behind for whoever is watching.
+    { kind: "task", task: themeTask, by: BOSS, what: "created", title: "Add a dark theme" },
+    { kind: "task", task: themeTask, by: BOSS, what: "assigned", to: DEVELOPER },
+    { kind: "task", task: themeTask, by: DEVELOPER, what: "started" },
+    { kind: "task", task: themeTask, by: DEVELOPER, what: "putOnDesk" },
+    { kind: "status", employee: DEVELOPER, status: { kind: "failed", why: "My login has expired, so you need to sign in again" } },
+    { kind: "status", employee: PM, status: { kind: "working" } },
   ] satisfies OfficeEvent[];
+
+  const newsQuestion = yield { kind: "message", from: PM, to: { kind: "people", people: [PM, BOSS] }, text: "Should we tell our users about the export today, or wait for the dark theme?" };
+  yield { kind: "status", employee: PM, status: { kind: "inLine", question: newsQuestion } };
 }
 
 /** Plays one day, an event at a time. */
 export function playScriptedDay(office: Office, msBetweenEvents: number): void {
   const tasksSoFar = Object.keys(office.now().tasks).length;
-  const day = scriptedDay(`DEMO-${tasksSoFar + 1}`, `DEMO-${tasksSoFar + 2}`);
+  const day = scriptedDay(`DEMO-${tasksSoFar + 1}`, `DEMO-${tasksSoFar + 2}`, `DEMO-${tasksSoFar + 3}`);
   let next = day.next();
   const timer = setInterval(() => {
     if (next.done) clearInterval(timer);
@@ -70,7 +84,7 @@ export function playScriptedDay(office: Office, msBetweenEvents: number): void {
   }, msBetweenEvents);
 }
 
-/** Has made-up employees answer the boss where they were asked, so there is someone to talk to. */
+/** Has made-up employees answer the boss where they were asked, and carry on if they were waiting for that. */
 export function answerTheBoss(office: Office, msToAnswer: number): void {
   office.listen((event) => {
     if (event.kind !== "message" || event.from !== BOSS) return;
@@ -78,7 +92,11 @@ export function answerTheBoss(office: Office, msToAnswer: number): void {
     const asked = to.kind === "people" ? to.people : to.mentions;
     for (const employee of asked.filter((name) => name !== BOSS)) {
       const answer: OfficeEvent = { kind: "message", from: employee, to: to.kind === "people" ? to : { ...to, mentions: [] }, text: "Got it, thanks!", thread };
-      setTimeout(() => office.record(answer), msToAnswer);
+      setTimeout(() => {
+        office.record(answer);
+        const status = office.now().employees[employee]?.kind;
+        if (status === "inLine" || status === "failed") office.record({ kind: "status", employee, status: { kind: "working" } });
+      }, msToAnswer);
     }
   });
 }

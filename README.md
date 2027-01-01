@@ -19,6 +19,7 @@ made-up one. There is no login yet, so the office only accepts connections from 
   - `events.ts`: what can happen in the company.
   - `state.ts`: how each event changes the office.
   - `conversations.ts`: which conversation a message belongs to and who can write there.
+  - `needs-you.ts`: what is waiting for you, for both the list and the notifications.
   - `api.ts`: what the page and the server send each other.
 - `apps/server`: the office itself.
   - `office.ts`: writes every event down, then passes it on.

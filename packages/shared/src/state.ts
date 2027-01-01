@@ -17,6 +17,7 @@ export type Task = {
   parked: boolean;
   /** A blocked task keeps its stage. */
   blocked?: BlockReason;
+  mergedAt?: string;
 };
 
 export const emptyOffice: OfficeState = {
@@ -83,7 +84,7 @@ function refuseStrangers(state: OfficeState, people: string[]): void {
   if (stranger !== undefined) throw new Refused(`Nobody here is called "${stranger}"`);
 }
 
-function taskAfter(task: Task | undefined, event: TaskEvent): Task {
+function taskAfter(task: Task | undefined, event: Recorded<TaskEvent>): Task {
   if (event.what === "created") {
     if (task) throw new Refused(`Task ${event.task} already exists`);
     return { title: event.title, stage: "toDo", parked: false };
@@ -107,7 +108,8 @@ function taskAfter(task: Task | undefined, event: TaskEvent): Task {
     case "putOnDesk":
       return { ...task, stage: "approval" };
     case "merged":
+      return { ...task, stage: "merged", parked: false, blocked: undefined, mergedAt: event.at };
     case "cancelled":
-      return { ...task, stage: event.what, parked: false, blocked: undefined };
+      return { ...task, stage: "cancelled", parked: false, blocked: undefined };
   }
 }

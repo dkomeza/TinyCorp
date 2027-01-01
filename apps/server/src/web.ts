@@ -15,7 +15,7 @@ import type { Office } from "./office.ts";
 const OWN_NAMES = ["localhost", "127.0.0.1"];
 
 const PageOfConversation = z.object({ conversation: z.string(), limit: z.coerce.number().int().positive() });
-const ThreadId = z.coerce.number().int();
+const MessageId = z.coerce.number().int();
 
 export function webFor(office: Office) {
   const web = new Hono();
@@ -54,8 +54,13 @@ export function webFor(office: Office) {
     return c.json(office.conversation(conversation, limit));
   });
 
+  web.get("/messages/:id", (c) => {
+    const message = office.message(MessageId.parse(c.req.param("id")));
+    return message ? c.json(message) : c.text("There is no such message", 404);
+  });
+
   web.get("/threads/:id", (c) => {
-    const messages = office.thread(ThreadId.parse(c.req.param("id")));
+    const messages = office.thread(MessageId.parse(c.req.param("id")));
     return messages.length ? c.json(messages) : c.text("There is no such thread", 404);
   });
 
