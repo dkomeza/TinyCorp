@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import type { ChannelEvent, Message, OfficeEvent, Recipients } from "@tinycorp/shared/events";
+import { needsYou, newlyWaiting } from "@tinycorp/shared/needs-you";
 import { Refused } from "@tinycorp/shared/state";
 import { type Office, openOffice } from "./office.ts";
 import { scriptedDay } from "./scripted.ts";
@@ -35,13 +36,17 @@ const textsIn = (conversation: string, limit = 100) => office.conversation(conve
 const task = (what: "started" | "parked" | "sentToReview" | "cancelled"): OfficeEvent => ({ kind: "task", task: "T-1", by: "developer", what });
 const created: OfficeEvent = { kind: "task", task: "T-1", by: "boss", what: "created", title: "Export" };
 
-test("a whole day is the same after a restart", () => {
-  const day = scriptedDay("T-1", "T-2");
+function playDay() {
+  const day = scriptedDay("T-1", "T-2", "T-3");
   for (let next = day.next(); !next.done; next = day.next(office.record(next.value).id));
+}
+
+test("a whole day is the same after a restart", () => {
+  playDay();
   const before = office.now();
   assert.equal(before.tasks["T-1"]?.stage, "merged");
   assert.equal(before.tasks["T-2"]?.stage, "cancelled");
-  assert.equal(before.employees.developer?.kind, "usageLimit");
+  assert.equal(before.employees.developer?.kind, "failed");
 
   restart();
   assert.deepEqual(JSON.parse(JSON.stringify(office.now())), JSON.parse(JSON.stringify(before)));
@@ -174,4 +179,40 @@ test("a channel needs a new, simple name and its creator in it", () => {
 
 test("an employee's name is one word, so it can't be taken for several people", () => {
   assert.throws(() => office.record({ kind: "status", employee: "pm,developer", status: { kind: "noWork" } }), Refused);
+});
+
+test("over a whole day, only questions, failures and finished work need the boss", () => {
+  const asItHappened: string[] = [];
+  let before = needsYou(office.now());
+  office.listen(() => {
+    const now = needsYou(office.now());
+    asItHappened.push(...newlyWaiting(before, now).map((need) => `${need.kind} ${need.kind === "approval" ? need.task : need.employee}`));
+    before = now;
+  });
+  playDay();
+  const leftBehind = ["approval T-3", "failure developer", "question pm"];
+  assert.deepEqual(asItHappened, ["question developer", "failure developer", "approval T-1", ...leftBehind]);
+  assert.deepEqual(needsYou(office.now()).map(({ kind }) => kind), ["question", "failure", "approval"]);
+});
+
+test("whoever got in line first is in front", () => {
+  for (const from of ["designer", "pm", "developer"]) {
+    const question = office.record(message("Which one?", { from, to: people(from, "boss") })).id;
+    office.record({ kind: "status", employee: from, status: { kind: "inLine", question } });
+  }
+  assert.deepEqual(needsYou(office.now()).map((need) => need.kind === "question" && need.employee), ["designer", "pm", "developer"]);
+});
+
+test("getting in line takes a question of your own that the boss can answer", () => {
+  const getInLine = (question: number) => office.record({ kind: "status", employee: "developer", status: { kind: "inLine", question } });
+  const notTheirs = office.record(message("Which one?", { from: "pm", to: people("pm", "boss") })).id;
+  const notForTheBoss = office.record(message("Which one?", { to: people("developer", "pm") })).id;
+  for (const question of [notTheirs, notForTheBoss, 1, 9999]) assert.throws(() => getInLine(question), /question they asked the boss/);
+  assert.deepEqual(needsYou(office.now()), []);
+
+  for (const to of [people("developer", "boss"), people("developer", "pm", "boss"), channel("general")]) {
+    const question = office.record(message("Which one?", { to })).id;
+    getInLine(question);
+    assert.deepEqual(needsYou(office.now()), [{ id: `question ${question}`, kind: "question", employee: "developer", question }]);
+  }
 });

@@ -5,5 +5,7 @@
     "jsx": "react-jsx"
   },
   // Not vite.config.ts, because Vite's types would bring Node's along.
-  "include": ["src"]
+  "include": ["src"],
+  // The tests run in Node, so they have their own config.
+  "exclude": ["src/**/*.test.ts"]
 }

@@ -2,11 +2,13 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { useOpen } from "./address.ts";
 import { OpenConversation } from "./conversation.tsx";
+import { useNotifications } from "./notifications.ts";
 import { Sidebar } from "./sidebar.tsx";
 import { useOffice } from "./use-office.ts";
 
 function Page() {
   const { state, connected } = useOffice();
+  useNotifications(state);
   const open = useOpen();
   return (
     <>

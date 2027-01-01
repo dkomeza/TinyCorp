@@ -1,4 +1,5 @@
 import type { NewChannel, NewMessage } from "@tinycorp/shared/api";
+import type { Message, Recorded } from "@tinycorp/shared/events";
 import { useEffect, useState } from "react";
 
 /** Loads again whenever `version` changes, and keeps what it had until the new answer is in. */
@@ -17,6 +18,11 @@ export function useLoaded<T>(url: string, version: string): { data?: T; error?: 
     return () => abort.abort();
   }, [url, version]);
   return result;
+}
+
+export async function loadMessage(id: number): Promise<Recorded<Message>> {
+  const response = await request(`/messages/${id}`, {});
+  return response.json();
 }
 
 // These throw with the office's own explanation when it refuses.

@@ -39,7 +39,9 @@ export type BlockReason = "needsAnswer" | "usageLimit" | "failed";
 export type StatusEvent = { kind: "status"; employee: string; status: Status };
 
 export type Status =
-  | { kind: "working" | "inLine" | "noWork" | "onBreak" }
+  | { kind: "working" | "noWork" | "onBreak" }
+  /** Until the boss answers. `question` is the id of the message that asks it, missing in scripted days from before TIN-26. */
+  | { kind: "inLine"; question: number }
   | { kind: "talking"; with: string[] }
   | { kind: "failed"; why: string }
   | { kind: "usageLimit"; resetsAt: string };

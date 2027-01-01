@@ -1,10 +1,13 @@
 import { type Conversation, keyOf } from "@tinycorp/shared/conversations";
 import { BOSS, type Status } from "@tinycorp/shared/events";
+import { needsYou } from "@tinycorp/shared/needs-you";
 import type { OfficeState, Task } from "@tinycorp/shared/state";
 import { type SubmitEvent, useState } from "react";
-import { linkTo } from "./address.ts";
+import { chatWith, linkTo } from "./address.ts";
 import { titleOf } from "./conversation.tsx";
+import { NeedsYouList } from "./needs-you.tsx";
 import { createChannel } from "./requests.ts";
+import { useVisitStart } from "./visit.ts";
 
 export function Sidebar({ state, open }: { state: OfficeState; open: string }) {
   const conversations = Object.values(state.conversations);
@@ -12,8 +15,26 @@ export function Sidebar({ state, open }: { state: OfficeState; open: string }) {
     .filter((conversation) => conversation.kind === "people")
     .sort((a, b) => (b.lastMessage ?? 0) - (a.lastMessage ?? 0));
   const employees = Object.keys(state.employees);
+  const visitStart = useVisitStart();
+  const finished = Object.entries(state.tasks).filter(([, { mergedAt }]) => mergedAt && mergedAt > visitStart);
   return (
     <nav>
+      <h2>Needs you</h2>
+      <NeedsYouList list={needsYou(state)} />
+
+      {finished.length > 0 && (
+        <>
+          <h2>Finished since your last visit</h2>
+          <ul>
+            {finished.map(([id, task]) => (
+              <li key={id}>
+                <strong>{id}</strong> {task.title}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
       <h2>Channels</h2>
       <Conversations list={conversations.filter((conversation) => conversation.kind === "channel")} open={open} />
       <details>
@@ -68,10 +89,6 @@ function Conversations({ list, open }: { list: Conversation[]; open: string }) {
       })}
     </ul>
   );
-}
-
-function chatWith(employees: string[]): string {
-  return keyOf({ kind: "people", people: [BOSS, ...employees] });
 }
 
 function NewChat({ employees }: { employees: string[] }) {

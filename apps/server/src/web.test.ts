@@ -103,3 +103,10 @@ test("another website can't speak as the boss through your browser", async () =>
   assert.equal(response.status, 403);
   assert.deepEqual(await messagesIn("#general"), []);
 });
+
+test("a question can be read by itself, to show who is waiting for what", async () => {
+  const { id } = office.record(message("Which one?"));
+  const response = await webFor(office).request(`http://localhost/messages/${id}`);
+  assert.equal(((await response.json()) as { text: string }).text, "Which one?");
+  assert.equal((await webFor(office).request("http://localhost/messages/1")).status, 404);
+});

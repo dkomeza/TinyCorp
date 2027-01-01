@@ -1,7 +1,7 @@
 // The one place everything goes through. It writes each event down, then passes it on.
 import type { ConversationPage } from "@tinycorp/shared/api";
-import { keyOf } from "@tinycorp/shared/conversations";
-import type { Message, OfficeEvent, Recorded } from "@tinycorp/shared/events";
+import { keyOf, peopleIn } from "@tinycorp/shared/conversations";
+import { BOSS, type Message, type OfficeEvent, type Recorded } from "@tinycorp/shared/events";
 import { applyEvent, emptyOffice, type OfficeState, Refused } from "@tinycorp/shared/state";
 import Database from "better-sqlite3";
 
@@ -53,10 +53,20 @@ export function openOffice(file: string) {
     }
   }
 
+  function checkQuestion(event: OfficeEvent) {
+    if (event.kind !== "status" || event.status.kind !== "inLine") return;
+    const question = message(event.status.question);
+    const conversation = question && state.conversations[keyOf(question.to)];
+    if (question?.from !== event.employee || !conversation || !peopleIn(conversation, []).includes(BOSS)) {
+      throw new Refused(`${event.employee} can only get in line with a question they asked the boss`);
+    }
+  }
+
   const insert = db.prepare<[string, string]>("INSERT INTO events (at, event) VALUES (?, ?)");
   // One transaction, so an event that can't have happened isn't kept either.
   const write = db.transaction((event: OfficeEvent) => {
     checkThread(event);
+    checkQuestion(event);
     const at = new Date().toISOString();
     const id = Number(insert.run(at, JSON.stringify(event)).lastInsertRowid);
     const recorded: Recorded = { ...event, id, at };
@@ -94,6 +104,7 @@ export function openOffice(file: string) {
       deliver(recorded);
       return recorded;
     },
+    message,
     /** The latest messages of the conversation with this key, without the replies in its threads. */
     conversation(key: string, limit: number): ConversationPage {
       const ids = inConversation.get(key) ?? [];
