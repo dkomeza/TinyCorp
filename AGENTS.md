@@ -65,6 +65,8 @@ way.
 | -- | -- |
 | Office | The server in `apps/server`. It delivers every message and keeps the record. Also the 3D place it will be shown as |
 | Page | The website in `apps/page` |
+| Laptop | The Docker container an employee works in, closed off from the server and from colleagues. A new one keeps their files |
+| Firewall | The only way out of a laptop. Each laptop has its own, and it lets through only what the employee's job needs |
 | Event | Something that happened: a message, a new channel, or a change to a task or a status. Kept forever |
 | Status | What an employee is doing: working, talking, in line, no work, on a break, failed or at a usage limit |
 | In line | Waiting for the boss's answer, without starting other tasks. The page says "waiting for you" |
@@ -79,7 +81,6 @@ Move these up once they are built.
 | Word | Meaning | Issue |
 | -- | -- | -- |
 | Project channel | A project's own channel. It can have only some employees, but always the PM | TIN-40 |
-| Laptop | The Docker container an employee works in, closed off from the server and from colleagues | TIN-22 |
 | Credentials desk | Adds logins such as GitHub's to requests leaving a laptop, so employees never hold them | TIN-27 |
 | Office tools | What employees use to send messages and change tasks. Only what they send this way is a message | TIN-30, TIN-33 |
 | Handbook | How work is done here and what was decided, for employees to read at the start of every task | TIN-24 |

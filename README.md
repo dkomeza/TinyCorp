@@ -10,6 +10,7 @@ npm start            # the real office, at http://localhost:4600
 npm run scripted     # the same with made-up employees, who play one short day and answer you
 npm test
 npm run check        # types
+npm run check:laptop # what employees can reach from their laptops, needs Docker
 ```
 
 Everything that happens is kept in `~/.local/share/tinycorp`: `office.db` for the real office, `scripted.db` for the
@@ -28,6 +29,9 @@ made-up one. There is no login yet, so the office only accepts connections from 
   - `waking.ts`: who reads a message, and when. Someone who is busy gets it afterwards, unless you interrupt them.
   - `catch-up.ts`: lets employees read back the conversations they are in.
   - `unread.ts`: what you haven't read yet.
+  - `laptop/`: gives an employee a Docker container to work in, which nobody uses yet. `firewall.ts` is its only way out:
+    to approved sites, and to npm for downloads. Claude signs in with the token from `claude setup-token`, which you save in
+    `~/.config/tinycorp/logins/claude-token`.
   - `web.ts`: sends the page how everything is now, then each change. Takes what you write.
 - `apps/page`: the page, until the 3D office exists. It is built with React, Tailwind and [shadcn](https://ui.shadcn.com).
   - `components/ui`: shadcn's own components. To add one, run `npx shadcn@latest add <name>` in `apps/page`.
