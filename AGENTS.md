@@ -10,7 +10,8 @@ version where visitors can look around.
 ## Where to look
 
 - This file: what TinyCorp is, and what its words mean.
-- [HANDBOOK.md](HANDBOOK.md): how work is done here and what was decided. Read it before you start on a task.
+- [HANDBOOK.md](HANDBOOK.md): how work is done on TinyCorp and what was decided. Read it before you start on a task.
+- [Company handbook](apps/server/company-handbook.md): the rules for employees in every workspace.
 - [README.md](README.md): how to run it, and what each part of the code does.
 - Linear, team `TIN`: what is planned, and why things were decided. TIN-2 has the scope of the first version, TIN-6 how
   everyone communicates and works, and TIN-5 what visitors can see.
@@ -42,7 +43,8 @@ change. This repo is public, so nothing private goes in.
 | Blocked | The task can't go on until a question is answered, a usage limit resets or a failure is dealt with. It keeps its stage |
 | Parked | Put aside for another task, to pick up later |
 | Handoff | Giving someone a task, with or without a message about it |
-| Handbook | How work is done here and what was decided, for employees to read at the start of every task. In `HANDBOOK.md` |
+| Handbook | How work is done in one workspace and what was decided there, to read before every task. `HANDBOOK.md` in its repo |
+| Company handbook | The rules for every employee in every workspace. Part of the office, in `apps/server/company-handbook.md` |
 | On your desk | Finished work waiting for the boss's approval. Its employee carries on with something else |
 
 The code has tasks, but no workspaces, projects or trackers yet (TIN-33, TIN-40).
