@@ -1,3 +1,4 @@
+import type { NewChannel, NewMessage } from "@tinycorp/shared/api";
 import { useEffect, useState } from "react";
 
 /** Loads again whenever `version` changes, and keeps what it had until the new answer is in. */
@@ -18,8 +19,11 @@ export function useLoaded<T>(url: string, version: string): { data?: T; error?: 
   return result;
 }
 
-/** Throws with the office's own explanation when it refuses. */
-export async function post(url: string, body: unknown): Promise<void> {
+// These throw with the office's own explanation when it refuses.
+export const sendMessage = (message: NewMessage) => post("/messages", message);
+export const createChannel = (channel: NewChannel) => post("/channels", channel);
+
+async function post(url: string, body: unknown): Promise<void> {
   await request(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 }
 

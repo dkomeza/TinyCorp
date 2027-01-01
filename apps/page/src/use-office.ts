@@ -1,5 +1,6 @@
+import type { PageUpdate } from "@tinycorp/shared/api";
+import { applyEvent, type OfficeState } from "@tinycorp/shared/state";
 import { useEffect, useState } from "react";
-import { applyEvent, type OfficeState, type PageUpdate } from "../state.ts";
 
 /** The office as it is right now. Without a connection, `state` is how it was last. */
 export function useOffice() {

@@ -1,20 +1,19 @@
 // What a browser can reach. Whoever uses it is the boss, because only this computer can connect.
 import { join } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
+import { NewChannel, NewMessage, type PageUpdate } from "@tinycorp/shared/api";
+import { peopleIn, placeFrom, recipientsOf } from "@tinycorp/shared/conversations";
+import { BOSS } from "@tinycorp/shared/events";
+import { Refused } from "@tinycorp/shared/state";
 import { Hono } from "hono";
 import { csrf } from "hono/csrf";
 import { HTTPException } from "hono/http-exception";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import { peopleIn, placeFrom, recipientsOf } from "../conversations.ts";
-import { BOSS } from "../events.ts";
-import { type PageUpdate, Refused } from "../state.ts";
 import type { Office } from "./office.ts";
 
 const OWN_NAMES = ["localhost", "127.0.0.1"];
 
-const NewMessage = z.object({ conversation: z.string(), text: z.string().regex(/\S/), thread: z.int().optional() });
-const NewChannel = z.object({ channel: z.string(), members: z.union([z.literal("everyone"), z.array(z.string())]) });
 const PageOfConversation = z.object({ conversation: z.string(), limit: z.coerce.number().int().positive() });
 const ThreadId = z.coerce.number().int();
 
@@ -74,6 +73,6 @@ export function webFor(office: Office) {
     return c.body(null, 204);
   });
 
-  web.use(serveStatic({ root: join(import.meta.dirname, "../../dist") }));
+  web.use(serveStatic({ root: join(import.meta.dirname, "../../page/dist") }));
   return web;
 }

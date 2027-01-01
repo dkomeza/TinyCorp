@@ -1,6 +1,6 @@
 // What is open is part of the address, so it survives a refresh and the back button works.
+import { keyOf, placeFrom } from "@tinycorp/shared/conversations";
 import { useSyncExternalStore } from "react";
-import { keyOf, placeFrom } from "../conversations.ts";
 
 export type Open = { conversation: string; thread?: number };
 

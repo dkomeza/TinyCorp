@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
-import type { OfficeEvent } from "../events.ts";
-import type { ConversationPage, PageUpdate } from "../state.ts";
+import type { ConversationPage, PageUpdate } from "@tinycorp/shared/api";
+import type { OfficeEvent } from "@tinycorp/shared/events";
 import { type Office, openOffice } from "./office.ts";
 import { webFor } from "./web.ts";
 

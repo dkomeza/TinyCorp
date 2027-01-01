@@ -1,9 +1,10 @@
+import type { ConversationPage } from "@tinycorp/shared/api";
+import { type Conversation, peopleIn, placeFrom, splitMentions } from "@tinycorp/shared/conversations";
+import { BOSS, type Message, type Place, type Recorded } from "@tinycorp/shared/events";
+import type { OfficeState } from "@tinycorp/shared/state";
 import { type KeyboardEvent, type ReactNode, type SubmitEvent, useState } from "react";
-import { type Conversation, peopleIn, placeFrom, splitMentions } from "../conversations.ts";
-import { BOSS, type Message, type Place, type Recorded } from "../events.ts";
-import type { ConversationPage, OfficeState } from "../state.ts";
 import { linkTo, type Open } from "./address.ts";
-import { post, useLoaded } from "./requests.ts";
+import { sendMessage, useLoaded } from "./requests.ts";
 
 const MESSAGES_AT_A_TIME = 100;
 
@@ -131,7 +132,7 @@ function Composer({ conversation, known, thread }: Omit<Shown, "version">) {
     setSending(true);
     setError(undefined);
     try {
-      await post("/messages", { conversation, thread, text: text.trimEnd() });
+      await sendMessage({ conversation, thread, text: text.trimEnd() });
       setText("");
     } catch (error) {
       setError((error as Error).message);

@@ -19,12 +19,6 @@ export type Task = {
   blocked?: BlockReason;
 };
 
-/** What the page receives: first how everything is, then each change. */
-export type PageUpdate = { kind: "now"; state: OfficeState } | { kind: "event"; event: Recorded };
-
-/** The latest messages of a conversation, oldest first. Replies in threads are only counted. */
-export type ConversationPage = { messages: (Recorded<Message> & { replies: number })[]; hasOlder: boolean };
-
 export const emptyOffice: OfficeState = {
   employees: {},
   tasks: {},

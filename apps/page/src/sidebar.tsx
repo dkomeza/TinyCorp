@@ -1,10 +1,10 @@
+import { type Conversation, keyOf } from "@tinycorp/shared/conversations";
+import { BOSS, type Status } from "@tinycorp/shared/events";
+import type { OfficeState, Task } from "@tinycorp/shared/state";
 import { type SubmitEvent, useState } from "react";
-import { type Conversation, keyOf } from "../conversations.ts";
-import { BOSS, type Status } from "../events.ts";
-import type { OfficeState, Task } from "../state.ts";
 import { linkTo } from "./address.ts";
 import { titleOf } from "./conversation.tsx";
-import { post } from "./requests.ts";
+import { createChannel } from "./requests.ts";
 
 export function Sidebar({ state, open }: { state: OfficeState; open: string }) {
   const conversations = Object.values(state.conversations);
@@ -100,7 +100,7 @@ function NewChannel({ employees }: { employees: string[] }) {
     const channel = name.trim().toLowerCase().replaceAll(/\s+/g, "-");
     setError(undefined);
     try {
-      await post("/channels", { channel, members: forEveryone ? "everyone" : picked });
+      await createChannel({ channel, members: forEveryone ? "everyone" : picked });
       location.hash = linkTo({ conversation: keyOf({ kind: "channel", channel }) });
       setName("");
       setPicked([]);

@@ -1,8 +1,9 @@
 // The one place everything goes through. It writes each event down, then passes it on.
+import type { ConversationPage } from "@tinycorp/shared/api";
+import { keyOf } from "@tinycorp/shared/conversations";
+import type { Message, OfficeEvent, Recorded } from "@tinycorp/shared/events";
+import { applyEvent, emptyOffice, type OfficeState, Refused } from "@tinycorp/shared/state";
 import Database from "better-sqlite3";
-import { keyOf } from "../conversations.ts";
-import type { Message, OfficeEvent, Recorded } from "../events.ts";
-import { applyEvent, type ConversationPage, emptyOffice, type OfficeState, Refused } from "../state.ts";
 
 type Listener = (event: Recorded) => void;
 

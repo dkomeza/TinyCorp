@@ -1,5 +1,5 @@
 // Scripted employees: a made-up day that stands in for real ones, so the page can be built and tested without them.
-import { BOSS, type OfficeEvent, type Recipients } from "../events.ts";
+import { BOSS, type OfficeEvent, type Recipients } from "@tinycorp/shared/events";
 import type { Office } from "./office.ts";
 
 const PM = "pm";

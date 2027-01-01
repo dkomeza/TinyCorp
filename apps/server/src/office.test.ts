@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import type { ChannelEvent, Message, OfficeEvent, Recipients } from "../events.ts";
-import { Refused } from "../state.ts";
+import type { ChannelEvent, Message, OfficeEvent, Recipients } from "@tinycorp/shared/events";
+import { Refused } from "@tinycorp/shared/state";
 import { type Office, openOffice } from "./office.ts";
 import { scriptedDay } from "./scripted.ts";
 
