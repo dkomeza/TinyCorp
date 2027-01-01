@@ -4,8 +4,8 @@ import { BOSS, type Message, type Recorded } from "@tinycorp/shared/events";
 import { needsYou } from "@tinycorp/shared/needs-you";
 import type { OfficeState } from "@tinycorp/shared/state";
 import { cn } from "cn";
-import { SendHorizontalIcon, XIcon } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, type SubmitEvent, useRef, useState } from "react";
+import { SendHorizontalIcon, XIcon, ZapIcon } from "lucide-react";
+import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -189,13 +189,12 @@ function Composer({ conversation, known, thread }: Omit<Shown, "signals" | "vers
   const [error, setError] = useState<string>();
   if (!canBossWrite(conversation)) return <p className="border-t p-4 text-sm text-muted-foreground">You can read this conversation, but you aren't in it.</p>;
 
-  async function send(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function send(interrupts?: true) {
     if (sending || !text.trim()) return;
     setSending(true);
     setError(undefined);
     try {
-      await sendMessage({ conversation, thread, text: text.trimEnd() });
+      await sendMessage({ conversation, thread, text: text.trimEnd(), interrupts });
       setText("");
     } catch (error) {
       setError((error as Error).message);
@@ -211,7 +210,13 @@ function Composer({ conversation, known, thread }: Omit<Shown, "signals" | "vers
   }
 
   return (
-    <form onSubmit={send} className="grid gap-2 p-4 pt-0">
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void send();
+      }}
+      className="grid gap-2 p-4 pt-0"
+    >
       {error && <ErrorText>{error}</ErrorText>}
       <InputGroup>
         <InputGroupTextarea
@@ -224,7 +229,16 @@ function Composer({ conversation, known, thread }: Omit<Shown, "signals" | "vers
           onKeyDown={sendOnEnter}
         />
         <InputGroupAddon align="block-end">
-          <InputGroupButton type="submit" variant="default" size="sm" className="ml-auto" disabled={sending || !text.trim()}>
+          <InputGroupButton
+            size="sm"
+            className="ml-auto"
+            title="Reaches them now, even if they are busy"
+            disabled={sending || !text.trim()}
+            onClick={() => void send(true)}
+          >
+            Interrupt <ZapIcon />
+          </InputGroupButton>
+          <InputGroupButton type="submit" variant="default" size="sm" disabled={sending || !text.trim()}>
             Send <SendHorizontalIcon />
           </InputGroupButton>
         </InputGroupAddon>
