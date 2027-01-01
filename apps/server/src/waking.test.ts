@@ -107,8 +107,25 @@ test("a reply wakes whoever wrote in the thread, also when it mentions someone e
   assert.deepEqual(["developer", "designer"].map((name) => office.waitingFor(name).length), [2, 2]);
 });
 
-test("a reply that mentions nobody also wakes whoever reads that conversation", () => {
+const replies: [where: string, to: Recipients, awake: string[]][] = [
+  ['"general", without the PM', channel("general"), ["developer"]],
+  ["a project channel", channel("website"), ["developer", "pm"]],
+  ["a smaller channel", channel("login"), ["developer", "pm", "designer"]],
+  ["a group chat", people("boss", "developer", "qa"), ["developer", "qa"]],
+];
+
+for (const [where, to, awake] of replies) {
+  test(`who wakes up for a reply that mentions nobody: ${where}`, () => {
+    const start = office.record(message("plan", { from: "developer", to })).id;
+    openTheDoors("pm");
+    office.record(message("nice", { to, thread: start }));
+    assert.deepEqual(woken.map(({ employee }) => employee), awake);
+  });
+}
+
+test('the PM does wake for a reply in "general" once they wrote in that thread', () => {
   const start = office.record(message("plan", { from: "developer", to: channel("general") })).id;
+  office.record(message("sure", { from: "pm", to: channel("general"), thread: start }));
   openTheDoors("pm");
   office.record(message("nice", { to: channel("general"), thread: start }));
   assert.deepEqual(heard(), ["developer: nice", "pm: nice"]);

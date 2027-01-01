@@ -69,12 +69,14 @@ function readersOf(office: Office, { from, to, text, thread }: Message, conversa
   const mentions = (to.kind === "channel" ? to.mentions : mentionsIn(text, to.people)).filter((name) => name !== from);
   // A reply is for everyone who wrote in the thread, because it doesn't say which of them it answers.
   const inThread = thread === undefined ? [] : office.thread(thread).map((message) => message.from);
-  return [...inThread, ...(mentions.length ? mentions : readersWithoutMention(conversation, pm))];
+  return [...inThread, ...(mentions.length ? mentions : readersWithoutMention(conversation, thread !== undefined, pm))];
 }
 
-function readersWithoutMention(conversation: Conversation, pm?: string): string[] {
+function readersWithoutMention(conversation: Conversation, isReply: boolean, pm?: string): string[] {
   if (conversation.kind === "people") return conversation.people;
   if (conversation.members !== "everyone") return conversation.members;
+  // "general" is about anything, so the PM leaves its threads to whoever is in them. A project is always the PM's business.
+  if (conversation.channel === "general" && isReply) return [];
   return pm === undefined ? [] : [pm];
 }
 
