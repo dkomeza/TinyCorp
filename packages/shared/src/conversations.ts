@@ -42,8 +42,11 @@ export function splitMentions(text: string, people: string[]): TextPart[] {
   });
 }
 
+/** Which of these `people` a text mentions. */
+export function mentionsIn(text: string, people: string[]): string[] {
+  return [...new Set(splitMentions(text, people).flatMap((part) => part.mentions ?? []))];
+}
+
 export function recipientsOf(text: string, place: Place, people: string[]): Recipients {
-  if (place.kind === "people") return place;
-  const mentions = splitMentions(text, people).flatMap((part) => part.mentions ?? []);
-  return { ...place, mentions: [...new Set(mentions)] };
+  return place.kind === "people" ? place : { ...place, mentions: mentionsIn(text, people) };
 }

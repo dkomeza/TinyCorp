@@ -1,7 +1,7 @@
 // The one place everything goes through. It writes each event down, then passes it on.
 import type { ConversationPage } from "@tinycorp/shared/api";
 import { keyOf, peopleIn } from "@tinycorp/shared/conversations";
-import { BOSS, type Message, type OfficeEvent, type Recorded } from "@tinycorp/shared/events";
+import { BOSS, type Handoff, type Message, type OfficeEvent, type Recorded } from "@tinycorp/shared/events";
 import { applyEvent, emptyOffice, type OfficeState, Refused } from "@tinycorp/shared/state";
 import Database from "better-sqlite3";
 
@@ -15,6 +15,12 @@ export function openOffice(file: string) {
     id INTEGER PRIMARY KEY,
     at TEXT NOT NULL,
     event TEXT NOT NULL CHECK (json_valid(event))
+  ) STRICT`);
+  // What employees still have to read. Unlike the events, this only matters until they have, so it isn't part of the history.
+  db.exec(`CREATE TABLE IF NOT EXISTS waiting (
+    employee TEXT NOT NULL,
+    event INTEGER NOT NULL REFERENCES events (id),
+    PRIMARY KEY (employee, event)
   ) STRICT`);
 
   let state = emptyOffice;
@@ -61,6 +67,12 @@ export function openOffice(file: string) {
       throw new Refused(`${event.employee} can only get in line with a question they asked the boss`);
     }
   }
+
+  const selectWaiting = db.prepare<[string], Row>(
+    "SELECT id, at, events.event FROM waiting JOIN events ON events.id = waiting.event WHERE employee = ? ORDER BY id",
+  );
+  const insertWaiting = db.prepare<[string, number]>("INSERT INTO waiting (employee, event) VALUES (?, ?)");
+  const deleteWaiting = db.prepare<[string, number]>("DELETE FROM waiting WHERE employee = ? AND event = ?");
 
   const insert = db.prepare<[string, string]>("INSERT INTO events (at, event) VALUES (?, ?)");
   // One transaction, so an event that can't have happened isn't kept either.
@@ -118,6 +130,12 @@ export function openOffice(file: string) {
       const start = message(id);
       return start && start.thread === undefined ? [start, ...messages(inThread.get(id) ?? [])] : [];
     },
+    /** What the employee still has to read, oldest first. */
+    waitingFor: (employee: string) => selectWaiting.all(employee).map(fromRow) as Recorded<Message | Handoff>[],
+    keepWaiting: (employee: string, event: Recorded<Message | Handoff>) => void insertWaiting.run(employee, event.id),
+    doneWaiting: db.transaction((employee: string, ids: number[]) => {
+      for (const id of ids) deleteWaiting.run(employee, id);
+    }),
     /** Hears everything from here on. Returns a function that stops it. */
     listen(listener: Listener): () => void {
       listeners.add(listener);
