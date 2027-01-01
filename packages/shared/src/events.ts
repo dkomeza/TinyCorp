@@ -13,6 +13,8 @@ export type Message = {
   task?: string;
   /** For a reply in a thread: the id of the message that started the thread, which is in the same conversation. */
   thread?: number;
+  /** Reaches people even while they are busy. Only the boss can do this. */
+  interrupts?: true;
 };
 
 /** A DM is a conversation between two people, a group chat between more. Both include the sender. */
@@ -33,6 +35,9 @@ export type TaskEvent = { kind: "task"; task: string; by: string } & (
   | { what: "blocked"; reason: BlockReason }
   | { what: "started" | "parked" | "unblocked" | "sentToReview" | "sentBack" | "putOnDesk" | "merged" | "cancelled" }
 );
+
+/** Giving someone a task is how work is handed over, whether or not a message says so too. */
+export type Handoff = Extract<TaskEvent, { what: "assigned" }>;
 
 export type BlockReason = "needsAnswer" | "usageLimit" | "failed";
 

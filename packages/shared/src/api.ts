@@ -10,7 +10,7 @@ export type PageUpdate = { kind: "now"; state: OfficeState } | { kind: "event"; 
 export type ConversationPage = { messages: (Recorded<Message> & { replies: number })[]; hasOlder: boolean };
 
 /** What you write. `conversation` is the key from `keyOf`. */
-export const NewMessage = z.object({ conversation: z.string(), text: z.string().regex(/\S/), thread: z.int().optional() });
+export const NewMessage = z.object({ conversation: z.string(), text: z.string().regex(/\S/), thread: z.int().optional(), interrupts: z.literal(true).optional() });
 export type NewMessage = z.infer<typeof NewMessage>;
 
 export const NewChannel = z.object({ channel: z.string(), members: z.union([z.literal("everyone"), z.array(z.string())]) });

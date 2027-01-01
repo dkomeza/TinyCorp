@@ -87,6 +87,12 @@ test("a mention counts only for someone in the channel", async () => {
   assert.deepEqual(mentions, [["developer"], []]);
 });
 
+test("the boss can interrupt with a message", async () => {
+  await post("/messages", { conversation: "boss,developer", text: "later" });
+  await post("/messages", { conversation: "boss,developer", text: "stop", interrupts: true });
+  assert.deepEqual((await messagesIn("boss,developer")).map(({ interrupts }) => interrupts), [undefined, true]);
+});
+
 test("an unreadable request is refused and leaves no trace", async () => {
   for (const body of [{}, { conversation: "#general", text: " \n" }, { conversation: "#general", text: 5 }, { conversation: "#nowhere", text: "hi" }]) {
     assert.equal((await post("/messages", body)).status, 400);

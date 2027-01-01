@@ -65,11 +65,11 @@ export function webFor(office: Office) {
   });
 
   web.post("/messages", async (c) => {
-    const { conversation: key, text, thread } = NewMessage.parse(await c.req.json());
+    const { conversation: key, text, thread, interrupts } = NewMessage.parse(await c.req.json());
     const { conversations, employees } = office.now();
     const conversation = conversations[key];
     const people = conversation ? peopleIn(conversation, Object.keys(employees)) : [];
-    office.record({ kind: "message", from: BOSS, to: recipientsOf(text, placeFrom(key), people), text, thread });
+    office.record({ kind: "message", from: BOSS, to: recipientsOf(text, placeFrom(key), people), text, thread, interrupts });
     return c.body(null, 204);
   });
 

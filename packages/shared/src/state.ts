@@ -49,7 +49,8 @@ function withConversation(state: OfficeState, conversation: Conversation): Offic
 }
 
 /** The conversation a message goes to, once it is clear that its sender can write there. */
-function conversationFor(state: OfficeState, { from, to }: Message): Conversation {
+function conversationFor(state: OfficeState, { from, to, interrupts }: Message): Conversation {
+  if (interrupts && from !== BOSS) throw new Refused("Only the boss can interrupt people");
   const conversation = state.conversations[keyOf(to)] ?? newConversation(state, to);
   const people = peopleIn(conversation, Object.keys(state.employees));
   const outsider = [from, ...(to.kind === "channel" ? to.mentions : [])].find((name) => !people.includes(name));

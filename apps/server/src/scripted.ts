@@ -1,6 +1,8 @@
 // Scripted employees: a made-up day that stands in for real ones, so the page can be built and tested without them.
-import { BOSS, type OfficeEvent, type Recipients } from "@tinycorp/shared/events";
+import { setTimeout as sleep } from "node:timers/promises";
+import { BOSS, type OfficeEvent, type Recipients, type Status } from "@tinycorp/shared/events";
 import type { Office } from "./office.ts";
+import { type Wake, wakeEmployees } from "./waking.ts";
 
 const PM = "pm";
 const DEVELOPER = "developer";
@@ -84,19 +86,34 @@ export function playScriptedDay(office: Office, msBetweenEvents: number): void {
   }, msBetweenEvents);
 }
 
-/** Has made-up employees answer the boss where they were asked, and carry on if they were waiting for that. */
+/** Has made-up employees answer the boss where they were asked, and carry on for a while if they were waiting for that. */
 export function answerTheBoss(office: Office, msToAnswer: number): void {
-  office.listen((event) => {
-    if (event.kind !== "message" || event.from !== BOSS) return;
-    const { to, thread } = event;
-    const asked = to.kind === "people" ? to.people : to.mentions;
-    for (const employee of asked.filter((name) => name !== BOSS)) {
-      const answer: OfficeEvent = { kind: "message", from: employee, to: to.kind === "people" ? to : { ...to, mentions: [] }, text: "Got it, thanks!", thread };
-      setTimeout(() => {
-        office.record(answer);
-        const status = office.now().employees[employee]?.kind;
-        if (status === "inLine" || status === "failed") office.record({ kind: "status", employee, status: { kind: "working" } });
-      }, msToAnswer);
+  // Since when each employee has their status, as the id of that event. A message from before it may have waited until
+  // now, so it can't be what gets them out of the line.
+  const statusSince = new Map<string, number>();
+  office.listen((event) => void (event.kind === "status" && statusSince.set(event.employee, event.id)));
+
+  const answer: Wake = async (employee, events) => {
+    // They only read what colleagues write. Two of them answering each other would never stop.
+    const fromTheBoss = events.filter((event) => event.kind === "message").filter(({ from }) => from === BOSS);
+    if (fromTheBoss.length === 0) return;
+    await sleep(msToAnswer);
+    for (const { to, thread } of fromTheBoss) {
+      office.record({ kind: "message", from: employee, to: to.kind === "people" ? to : { ...to, mentions: [] }, text: "Got it, thanks!", thread });
     }
-  });
+    const status = office.now().employees[employee]?.kind;
+    const heardSince = fromTheBoss.some(({ id }) => id > (statusSince.get(employee) ?? 0));
+    if ((status === "inLine" || status === "failed") && heardSince) carryOn(employee);
+  };
+
+  function carryOn(employee: string) {
+    const working: Status = { kind: "working" };
+    office.record({ kind: "status", employee, status: working });
+    setTimeout(() => {
+      // By now the scripted day may have given them something else to do.
+      if (office.now().employees[employee] === working) office.record({ kind: "status", employee, status: { kind: "noWork" } });
+    }, msToAnswer * 10);
+  }
+
+  wakeEmployees(office, answer, PM);
 }
