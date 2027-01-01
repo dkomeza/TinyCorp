@@ -14,7 +14,8 @@
     "scripted": "npm run build && npm run scripted -w @tinycorp/server",
     "build": "npm run build -w @tinycorp/page",
     "test": "npm test --workspaces --if-present",
-    "check": "npm run check --workspaces"
+    "check": "npm run check --workspaces",
+    "check:laptop": "npm run check:laptop -w @tinycorp/server"
   },
   "devDependencies": {
     "typescript": "^7.1.2"

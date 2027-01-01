@@ -7,6 +7,7 @@
     "start": "node src/main.ts",
     "scripted": "node src/main.ts --scripted",
     "test": "node --test 'src/**/*.test.ts'",
+    "check:laptop": "node --test src/laptop/laptop.check.ts",
     "check": "tsc"
   },
   "dependencies": {
