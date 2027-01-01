@@ -1,7 +1,8 @@
 // The one place everything goes through. It writes each event down, then passes it on.
 import Database from "better-sqlite3";
-import type { OfficeEvent, Recorded } from "../events.ts";
-import { applyEvent, emptyOffice, type OfficeState } from "../state.ts";
+import { keyOf } from "../conversations.ts";
+import type { Message, OfficeEvent, Recorded } from "../events.ts";
+import { applyEvent, type ConversationPage, emptyOffice, type OfficeState, Refused } from "../state.ts";
 
 type Listener = (event: Recorded) => void;
 
@@ -16,14 +17,45 @@ export function openOffice(file: string) {
   ) STRICT`);
 
   let state = emptyOffice;
-  const history = db.prepare<[], { id: number; at: string; event: string }>("SELECT id, at, event FROM events ORDER BY id");
-  for (const { id, at, event } of history.iterate()) {
-    state = applyEvent(state, { ...(JSON.parse(event) as OfficeEvent), id, at });
+  // Where to find each message on disk, by id. Worked out from the history, like the state.
+  const inConversation = new Map<string, number[]>();
+  const inThread = new Map<number, number[]>();
+
+  /** Makes a recorded event count. */
+  function take(event: Recorded, next: OfficeState) {
+    state = next;
+    if (event.kind !== "message") return;
+    if (event.thread === undefined) append(inConversation, keyOf(event.to), event.id);
+    else append(inThread, event.thread, event.id);
+  }
+
+  type Row = { id: number; at: string; event: string };
+  const fromRow = ({ id, at, event }: Row): Recorded => ({ ...(JSON.parse(event) as OfficeEvent), id, at });
+  for (const row of db.prepare<[], Row>("SELECT id, at, event FROM events ORDER BY id").iterate()) {
+    const event = fromRow(row);
+    take(event, applyEvent(state, event));
+  }
+
+  const select = db.prepare<[number], Row>("SELECT id, at, event FROM events WHERE id = ?");
+  function message(id: number): Recorded<Message> | undefined {
+    const row = select.get(id);
+    const event = row && fromRow(row);
+    return event?.kind === "message" ? event : undefined;
+  }
+  const messages = (ids: number[]) => ids.map((id) => message(id)!);
+
+  function checkThread(event: OfficeEvent) {
+    if (event.kind !== "message" || event.thread === undefined) return;
+    const start = message(event.thread);
+    if (!start || start.thread !== undefined || keyOf(start.to) !== keyOf(event.to)) {
+      throw new Refused(`Message ${event.thread} doesn't start a thread in this conversation`);
+    }
   }
 
   const insert = db.prepare<[string, string]>("INSERT INTO events (at, event) VALUES (?, ?)");
   // One transaction, so an event that can't have happened isn't kept either.
   const write = db.transaction((event: OfficeEvent) => {
+    checkThread(event);
     const at = new Date().toISOString();
     const id = Number(insert.run(at, JSON.stringify(event)).lastInsertRowid);
     const recorded: Recorded = { ...event, id, at };
@@ -54,11 +86,25 @@ export function openOffice(file: string) {
 
   return {
     now: (): OfficeState => state,
-    /** Throws, and keeps nothing, when the event can't have happened. */
-    record(event: OfficeEvent): void {
+    /** Throws `Refused`, and keeps nothing, when the event can't have happened. */
+    record(event: OfficeEvent): Recorded {
       const { recorded, next } = write(event);
-      state = next;
+      take(recorded, next);
       deliver(recorded);
+      return recorded;
+    },
+    /** The latest messages of the conversation with this key, without the replies in its threads. */
+    conversation(key: string, limit: number): ConversationPage {
+      const ids = inConversation.get(key) ?? [];
+      return {
+        messages: messages(ids.slice(-limit)).map((start) => ({ ...start, replies: inThread.get(start.id)?.length ?? 0 })),
+        hasOlder: ids.length > limit,
+      };
+    },
+    /** The message that starts the thread, then every reply. Empty when there is no such message. */
+    thread(id: number): Recorded<Message>[] {
+      const start = message(id);
+      return start && start.thread === undefined ? [start, ...messages(inThread.get(id) ?? [])] : [];
     },
     /** Hears everything from here on. Returns a function that stops it. */
     listen(listener: Listener): () => void {
@@ -69,4 +115,10 @@ export function openOffice(file: string) {
       db.close();
     },
   };
+}
+
+function append<Key>(lists: Map<Key, number[]>, key: Key, id: number) {
+  const list = lists.get(key);
+  if (list) list.push(id);
+  else lists.set(key, [id]);
 }

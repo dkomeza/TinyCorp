@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import type { OfficeEvent } from "../events.ts";
-import { RECENT_MESSAGES } from "../state.ts";
+import type { ChannelEvent, Message, OfficeEvent, Recipients } from "../events.ts";
+import { Refused } from "../state.ts";
 import { type Office, openOffice } from "./office.ts";
 import { scriptedDay } from "./scripted.ts";
 
@@ -14,6 +14,7 @@ let office: Office;
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "office-test-"));
   office = openOffice(join(folder, "office.db"));
+  for (const employee of ["pm", "developer", "designer"]) office.record({ kind: "status", employee, status: { kind: "noWork" } });
 });
 
 afterEach(() => {
@@ -26,12 +27,17 @@ function restart() {
   office = openOffice(join(folder, "office.db"));
 }
 
-const message = (text: string): OfficeEvent => ({ kind: "message", from: "developer", to: { kind: "people", people: ["developer", "boss"] }, text });
+const people = (...people: string[]): Recipients => ({ kind: "people", people });
+const channel = (channel: string, ...mentions: string[]): Recipients => ({ kind: "channel", channel, mentions });
+const message = (text: string, more: Partial<Message> = {}): OfficeEvent => ({ kind: "message", from: "developer", to: people("developer", "boss"), text, ...more });
+const newChannel = (name: string, members: ChannelEvent["members"], by = "pm"): OfficeEvent => ({ kind: "channel", channel: name, by, what: "created", members });
+const textsIn = (conversation: string, limit = 100) => office.conversation(conversation, limit).messages.map(({ text }) => text);
 const task = (what: "started" | "parked" | "sentToReview" | "cancelled"): OfficeEvent => ({ kind: "task", task: "T-1", by: "developer", what });
 const created: OfficeEvent = { kind: "task", task: "T-1", by: "boss", what: "created", title: "Export" };
 
 test("a whole day is the same after a restart", () => {
-  for (const event of scriptedDay("T-1", "T-2")) office.record(event);
+  const day = scriptedDay("T-1", "T-2");
+  for (let next = day.next(); !next.done; next = day.next(office.record(next.value).id));
   const before = office.now();
   assert.equal(before.tasks["T-1"]?.stage, "merged");
   assert.equal(before.tasks["T-2"]?.stage, "cancelled");
@@ -96,10 +102,76 @@ test("a broken listener doesn't keep an event from the others", (t) => {
   assert.equal(logged.mock.callCount(), 2);
 });
 
-test("only recent messages are at hand, oldest first", () => {
-  for (let n = 1; n <= RECENT_MESSAGES + 1; n++) office.record(message(`${n}`));
-  const texts = office.now().messages.map(({ text }) => text);
-  assert.equal(texts.length, RECENT_MESSAGES);
-  assert.equal(texts[0], "2");
-  assert.equal(texts.at(-1), `${RECENT_MESSAGES + 1}`);
+test("the same people share one conversation, whatever order they are listed in", () => {
+  office.record(message("one", { to: people("developer", "boss") }));
+  office.record(message("two", { from: "boss", to: people("boss", "developer") }));
+  office.record(message("three", { to: people("developer", "boss", "pm") }));
+  office.record(message("four", { to: people("developer", "pm") }));
+  assert.deepEqual(textsIn("boss,developer"), ["one", "two"]);
+  assert.deepEqual(textsIn("boss,developer,pm"), ["three"]);
+  assert.deepEqual(textsIn("developer,pm"), ["four"]);
+});
+
+test("a conversation shows its latest messages, oldest first, however busy the others are", () => {
+  for (const text of ["one", "two", "three"]) office.record(message(text));
+  for (let n = 0; n < 300; n++) office.record(message("noise", { to: channel("general") }));
+  assert.deepEqual(textsIn("boss,developer", 2), ["two", "three"]);
+  assert.equal(office.conversation("boss,developer", 2).hasOlder, true);
+  assert.equal(office.conversation("boss,developer", 3).hasOlder, false);
+});
+
+test("replies stay in their thread, also after a restart", () => {
+  const start = office.record(message("question", { to: channel("general") })).id;
+  office.record(message("meanwhile", { to: channel("general") }));
+  office.record(message("answer", { from: "pm", to: channel("general"), thread: start }));
+  restart();
+  office.record(message("thanks", { to: channel("general"), thread: start }));
+
+  assert.deepEqual(office.conversation("#general", 10).messages.map(({ text, replies }) => [text, replies]), [["question", 2], ["meanwhile", 0]]);
+  assert.deepEqual(office.thread(start).map(({ text }) => text), ["question", "answer", "thanks"]);
+});
+
+test("a reply has to belong to a thread in the same conversation", () => {
+  const start = office.record(message("question")).id;
+  const reply = office.record(message("answer", { thread: start })).id;
+  const status = office.record({ kind: "status", employee: "pm", status: { kind: "working" } }).id;
+  for (const thread of [reply, status, 9999]) assert.throws(() => office.record(message("lost", { thread })), Refused);
+  assert.throws(() => office.record(message("lost", { to: channel("general"), thread: start })), Refused);
+  assert.equal(office.thread(start).length, 2);
+});
+
+test("only the boss and a channel's members can write or be mentioned there", () => {
+  office.record(newChannel("login", ["pm", "developer"]));
+  office.record(message("hi", { to: channel("login", "pm", "boss") }));
+  office.record(message("hello", { from: "boss", to: channel("login") }));
+  assert.throws(() => office.record(message("hi", { from: "designer", to: channel("login") })), /designer isn't in/);
+  assert.throws(() => office.record(message("hi", { to: channel("login", "designer") })), /designer isn't in/);
+  assert.deepEqual(textsIn("#login"), ["hi", "hello"]);
+});
+
+test("a channel for everyone includes people who join later", () => {
+  office.record(newChannel("website", "everyone", "boss"));
+  assert.throws(() => office.record(message("hi", { from: "qa", to: channel("website") })), /qa isn't in/);
+  office.record({ kind: "status", employee: "qa", status: { kind: "noWork" } });
+  office.record(message("hi", { from: "qa", to: channel("website") }));
+  assert.deepEqual(textsIn("#website"), ["hi"]);
+});
+
+test("a DM only goes between its own people, who all work here", () => {
+  assert.throws(() => office.record(message("hi", { from: "boss", to: people("pm", "developer") })), /boss isn't in/);
+  assert.throws(() => office.record(message("hi", { to: people("developer", "ghost") })), /Nobody here is called "ghost"/);
+  assert.throws(() => office.record(message("hi", { to: people("developer", "developer") })), /at least two/);
+  assert.throws(() => office.record(message("hi", { to: channel("nowhere") })), /no channel #nowhere/);
+  assert.deepEqual(Object.keys(office.now().conversations), ["#general"]);
+});
+
+test("a channel needs a new, simple name and its creator in it", () => {
+  for (const name of ["general", "Login", "log in", "#login", "a,b", ""]) assert.throws(() => office.record(newChannel(name, "everyone")), Refused);
+  assert.throws(() => office.record(newChannel("login", ["developer"])), /pm has to be in/);
+  assert.throws(() => office.record(newChannel("login", ["pm", "ghost"])), /ghost/);
+  assert.throws(() => office.record(newChannel("login", ["boss"], "boss")), /at least one employee/);
+});
+
+test("an employee's name is one word, so it can't be taken for several people", () => {
+  assert.throws(() => office.record({ kind: "status", employee: "pm,developer", status: { kind: "noWork" } }), Refused);
 });

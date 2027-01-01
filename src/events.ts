@@ -11,10 +11,21 @@ export type Message = {
   text: string;
   /** The task it is about, if any. */
   task?: string;
+  /** For a reply in a thread: the id of the message that started the thread, which is in the same conversation. */
+  thread?: number;
 };
 
 /** A DM is a conversation between two people, a group chat between more. Both include the sender. */
 export type Recipients = { kind: "channel"; channel: string; mentions: string[] } | { kind: "people"; people: string[] };
+
+/** Where a conversation is held. */
+export type Place = { kind: "channel"; channel: string } | { kind: "people"; people: string[] };
+
+/** "general" has always been there, so nothing creates it. */
+export type ChannelEvent = { kind: "channel"; channel: string; by: string; what: "created"; members: Members };
+
+/** "everyone" includes whoever is hired later. It is for "general" and for channels about a project. */
+export type Members = "everyone" | string[];
 
 export type TaskEvent = { kind: "task"; task: string; by: string } & (
   | { what: "created"; title: string }
@@ -33,7 +44,7 @@ export type Status =
   | { kind: "failed"; why: string }
   | { kind: "usageLimit"; resetsAt: string };
 
-export type OfficeEvent = Message | TaskEvent | StatusEvent;
+export type OfficeEvent = Message | ChannelEvent | TaskEvent | StatusEvent;
 
 /** An event once the office has written it down. */
 export type Recorded<Event extends OfficeEvent = OfficeEvent> = Event & { id: number; at: string };
