@@ -1,4 +1,4 @@
-import type { NewChannel, NewMessage } from "@tinycorp/shared/api";
+import type { HaveRead, NewChannel, NewMessage } from "@tinycorp/shared/api";
 import type { Message, Recorded } from "@tinycorp/shared/events";
 import { useEffect, useState } from "react";
 
@@ -27,6 +27,7 @@ export async function loadMessage(id: number): Promise<Recorded<Message>> {
 
 // These throw with the office's own explanation when it refuses.
 export const sendMessage = (message: NewMessage) => post("/messages", message);
+export const haveRead = (read: HaveRead) => post("/read", read);
 export const createChannel = (channel: NewChannel) => post("/channels", channel);
 
 async function post(url: string, body: unknown): Promise<void> {

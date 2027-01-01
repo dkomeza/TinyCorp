@@ -1,4 +1,5 @@
 // Scripted employees: a made-up day that stands in for real ones, so the page can be built and tested without them.
+import { keyOf } from "@tinycorp/shared/conversations";
 import { BOSS, type OfficeEvent, type Recipients } from "@tinycorp/shared/events";
 import type { Office } from "./office.ts";
 
@@ -81,6 +82,11 @@ export function playScriptedDay(office: Office, msBetweenEvents: number): void {
   const timer = setInterval(() => {
     if (next.done) clearInterval(timer);
     else next = day.next(office.record(next.value).id);
+    // Whoever speaks next spends the time until then writing it.
+    if (!next.done && next.value.kind === "message" && next.value.from !== BOSS) {
+      const { from, to, thread } = next.value;
+      office.setReplying(from, { conversation: keyOf(to), thread });
+    }
   }, msBetweenEvents);
 }
 
@@ -92,6 +98,7 @@ export function answerTheBoss(office: Office, msToAnswer: number): void {
     const asked = to.kind === "people" ? to.people : to.mentions;
     for (const employee of asked.filter((name) => name !== BOSS)) {
       const answer: OfficeEvent = { kind: "message", from: employee, to: to.kind === "people" ? to : { ...to, mentions: [] }, text: "Got it, thanks!", thread };
+      office.setReplying(employee, { conversation: keyOf(to), thread });
       setTimeout(() => {
         office.record(answer);
         const status = office.now().employees[employee]?.kind;

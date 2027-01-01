@@ -1,3 +1,4 @@
+import type { Signals } from "@tinycorp/shared/api";
 import { type Conversation, keyOf } from "@tinycorp/shared/conversations";
 import { BOSS, type Status } from "@tinycorp/shared/events";
 import { needsYou } from "@tinycorp/shared/needs-you";
@@ -14,14 +15,14 @@ import {
   SidebarMenu,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
-import { chatWith, linkTo } from "./address.ts";
-import { titleOf } from "./conversation.tsx";
+import { chatWith, linkTo, titleOf } from "./address.ts";
 import { NeedsYouList } from "./needs-you.tsx";
 import { NewChannel, NewChat } from "./new-conversation.tsx";
 import { SidebarLink } from "./sidebar-link.tsx";
+import { ConversationLabel } from "./signals.tsx";
 import { useVisitStart } from "./visit.ts";
 
-export function OfficeSidebar({ state, open }: { state: OfficeState; open: string }) {
+export function OfficeSidebar({ state, signals, open }: { state: OfficeState; signals: Signals; open: string }) {
   const conversations = Object.values(state.conversations);
   const chats = conversations
     .filter((conversation) => conversation.kind === "people")
@@ -46,15 +47,15 @@ export function OfficeSidebar({ state, open }: { state: OfficeState; open: strin
         )}
 
         <Section title="Channels" action={<NewChannel employees={employees} />}>
-          <Conversations list={conversations.filter((conversation) => conversation.kind === "channel")} open={open} />
+          <Conversations list={conversations.filter((conversation) => conversation.kind === "channel")} signals={signals} open={open} />
         </Section>
 
         <Section title="Your chats" action={<NewChat employees={employees} />}>
-          <Conversations list={chats.filter(({ people }) => people.includes(BOSS))} open={open} />
+          <Conversations list={chats.filter(({ people }) => people.includes(BOSS))} signals={signals} open={open} />
         </Section>
 
         <Section title="Between employees">
-          <Conversations list={chats.filter(({ people }) => !people.includes(BOSS))} open={open} />
+          <Conversations list={chats.filter(({ people }) => !people.includes(BOSS))} signals={signals} open={open} />
         </Section>
 
         <Section title="Employees">
@@ -85,7 +86,7 @@ function Section({ title, action, children }: { title: string; action?: ReactNod
   );
 }
 
-function Conversations({ list, open }: { list: Conversation[]; open: string }) {
+function Conversations({ list, signals, open }: { list: Conversation[]; signals: Signals; open: string }) {
   if (!list.length) return <p className="px-2 text-sm text-muted-foreground">None yet</p>;
   return (
     <SidebarMenu>
@@ -94,7 +95,7 @@ function Conversations({ list, open }: { list: Conversation[]; open: string }) {
         return (
           <SidebarMenuItem key={key}>
             <SidebarLink href={linkTo({ conversation: key })} isActive={key === open}>
-              <span>{titleOf(conversation)}</span>
+              <ConversationLabel title={titleOf(conversation)} conversation={key} signals={signals} />
             </SidebarLink>
           </SidebarMenuItem>
         );

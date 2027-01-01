@@ -46,9 +46,25 @@ test("a page first gets how everything is, then every change once and in order",
 
   for (const text of texts) {
     const { value: update } = await updates.next();
+    const { value: signals } = await updates.next();
+    assert.equal(signals?.kind, "signals");
     assert.ok(update?.kind === "event" && update.event.kind === "message");
     assert.equal(update.event.text, text);
   }
+  await updates.return(undefined);
+});
+
+test("a page hears what you still have to read, and that you read it in another tab", async () => {
+  const { id: upTo } = office.record(message("one"));
+  const updates = updatesFrom(await webFor(office).request("http://localhost/updates"));
+  const unread = async () => {
+    const { value: update } = await updates.next();
+    assert.ok(update && update.kind !== "event");
+    return update.signals.unread;
+  };
+  assert.deepEqual(await unread(), { "#general": { messages: 1, threads: {} } });
+  assert.equal((await post("/read", { conversation: "#general", upTo })).status, 204);
+  assert.deepEqual(await unread(), {});
   await updates.return(undefined);
 });
 

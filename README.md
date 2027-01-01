@@ -23,6 +23,7 @@ made-up one. There is no login yet, so the office only accepts connections from 
   - `api.ts`: what the page and the server send each other.
 - `apps/server`: the office itself.
   - `office.ts`: writes every event down, then passes it on.
+  - `unread.ts`: what you haven't read yet.
   - `web.ts`: sends the page how everything is now, then each change. Takes what you write.
 - `apps/page`: the page, until the 3D office exists. It is built with React, Tailwind and [shadcn](https://ui.shadcn.com).
   - `components/ui`: shadcn's own components. To add one, run `npx shadcn@latest add <name>` in `apps/page`.

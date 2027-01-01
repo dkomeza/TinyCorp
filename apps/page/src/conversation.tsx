@@ -1,39 +1,40 @@
-import type { ConversationPage } from "@tinycorp/shared/api";
+import type { ConversationPage, HaveRead, Signals } from "@tinycorp/shared/api";
 import { type Conversation, peopleIn, placeFrom, splitMentions } from "@tinycorp/shared/conversations";
-import { BOSS, type Message, type Place, type Recorded } from "@tinycorp/shared/events";
+import { BOSS, type Message, type Recorded } from "@tinycorp/shared/events";
 import { needsYou } from "@tinycorp/shared/needs-you";
 import type { OfficeState } from "@tinycorp/shared/state";
 import { cn } from "cn";
 import { SendHorizontalIcon, XIcon } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, type SubmitEvent, useState } from "react";
+import { type KeyboardEvent, type ReactNode, type SubmitEvent, useRef, useState } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@/components/ui/input-group";
 import { SidebarTrigger } from "@/components/ui/sidebar";
-import { linkTo, type Open } from "./address.ts";
+import { linkTo, type Open, titleOf } from "./address.ts";
 import { NeedsYouCount } from "./needs-you.tsx";
+import { useReading } from "./reading.ts";
 import { sendMessage, useLoaded } from "./requests.ts";
+import { NewReplies, ReplyingHere, UnreadBadge, UnreadCount } from "./signals.tsx";
 
 const MESSAGES_AT_A_TIME = 100;
-
-export function titleOf(place: Place): string {
-  return place.kind === "channel" ? `#${place.channel}` : place.people.filter((name) => name !== BOSS).join(", ");
-}
 
 type Shown = Open & {
   /** Without messages yet, a DM or group chat isn't known to the office. */
   known?: Conversation;
+  signals: Signals;
   /** Changes whenever there may be something new to load. */
   version: string;
 };
 
-export function OpenConversation({ state, open, connected }: { state: OfficeState; open: Open; connected: boolean }) {
+type Props = { state: OfficeState; signals: Signals; open: Open; connected: boolean };
+
+export function OpenConversation({ state, signals, open, connected }: Props) {
   const { conversation, thread } = open;
   const known = state.conversations[conversation];
   const place = placeFrom(conversation);
   const exists = place.kind === "people" || known !== undefined;
-  const shown: Shown = { ...open, known, version: `${connected} ${known?.lastMessage}` };
+  const shown: Shown = { ...open, known, signals, version: `${connected} ${known?.lastMessage}` };
   return (
     <div className="flex min-h-0 flex-1">
       {/* Without room for both, an open thread takes the place of its conversation. */}
@@ -47,6 +48,7 @@ export function OpenConversation({ state, open, connected }: { state: OfficeStat
               {known.members === "everyone" ? "Everyone" : peopleIn(known, []).join(", ")}
             </p>
           )}
+          <UnreadCount unread={signals.unread} />
         </PanelHeader>
         {exists ? <Messages key={conversation} {...shown} /> : <p className="p-4">There is no channel {conversation}.</p>}
       </section>
@@ -71,13 +73,14 @@ function PanelHeader({ children }: { children: ReactNode }) {
   return <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">{children}</header>;
 }
 
-function Messages({ conversation, known, version }: Shown) {
+function Messages({ conversation, thread, known, signals, version }: Shown) {
   const [limit, setLimit] = useState(MESSAGES_AT_A_TIME);
   const { data, error } = useLoaded<ConversationPage>(`/messages?${new URLSearchParams({ conversation, limit: `${limit}` })}`, version);
   const canWrite = canBossWrite(conversation);
+  const unread = signals.unread[conversation];
   return (
     <>
-      <MessageList error={error}>
+      <MessageList error={error} conversation={conversation} upTo={data?.messages.at(-1)?.id}>
         {data?.hasOlder && (
           <Button variant="outline" size="sm" className="self-center" onClick={() => setLimit(limit + MESSAGES_AT_A_TIME)}>
             Show older messages
@@ -93,32 +96,43 @@ function Messages({ conversation, known, version }: Shown) {
                 </a>
               </Button>
             )}
+            {unread?.threads[message.id] && <UnreadBadge className="ml-2">{unread.threads[message.id]} new</UnreadBadge>}
+            <ReplyingHere replying={signals.replying} conversation={conversation} thread={message.id} />
           </MessageItem>
         ))}
+        <ReplyingHere replying={signals.replying} conversation={conversation} />
       </MessageList>
+      <NewReplies unread={unread} conversation={conversation} thread={thread} />
       <Composer conversation={conversation} known={known} />
     </>
   );
 }
 
-function Thread({ conversation, known, thread, version }: Shown & { thread: number }) {
+function Thread({ conversation, known, signals, thread, version }: Shown & { thread: number }) {
   const { data, error } = useLoaded<Recorded<Message>[]>(`/threads/${thread}`, version);
   return (
     <>
-      <MessageList error={error}>{data?.map((message) => <MessageItem key={message.id} message={message} />)}</MessageList>
+      <MessageList error={error} conversation={conversation} thread={thread} upTo={data?.at(-1)?.id}>
+        {data?.map((message) => <MessageItem key={message.id} message={message} />)}
+        <ReplyingHere replying={signals.replying} conversation={conversation} thread={thread} />
+      </MessageList>
       <Composer conversation={conversation} known={known} thread={thread} />
     </>
   );
 }
 
 /** Stays at the newest message while you are there, and where you are when you scrolled up. */
-function MessageList({ error, children }: { error?: string; children: ReactNode }) {
+function MessageList({ error, children, ...shown }: { error?: string; children: ReactNode } & Omit<HaveRead, "upTo"> & { upTo?: number }) {
+  const end = useRef<HTMLDivElement>(null);
+  useReading(end, shown);
   return (
     // Reversed, so the browser itself keeps the newest message in view.
     <div className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto">
       <div className="mb-auto flex flex-col gap-4 p-4">
         {children}
         {error && <ErrorText>{error}</ErrorText>}
+        {/* Takes back the gap before it. The padding below it forgives being a few pixels short of the end. */}
+        <div ref={end} className="-mt-4" />
       </div>
     </div>
   );
@@ -169,7 +183,7 @@ function canBossWrite(conversation: string): boolean {
   return place.kind === "channel" || place.people.includes(BOSS);
 }
 
-function Composer({ conversation, known, thread }: Omit<Shown, "version">) {
+function Composer({ conversation, known, thread }: Omit<Shown, "signals" | "version">) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();

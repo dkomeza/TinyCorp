@@ -1,9 +1,11 @@
 // The one place everything goes through. It writes each event down, then passes it on.
-import type { ConversationPage } from "@tinycorp/shared/api";
+import type { ConversationPage, HaveRead, Signals, Where } from "@tinycorp/shared/api";
 import { keyOf, peopleIn } from "@tinycorp/shared/conversations";
 import { BOSS, type Message, type OfficeEvent, type Recorded } from "@tinycorp/shared/events";
+import { needsYou } from "@tinycorp/shared/needs-you";
 import { applyEvent, emptyOffice, type OfficeState, Refused } from "@tinycorp/shared/state";
 import Database from "better-sqlite3";
+import { openUnread } from "./unread.ts";
 
 type Listener = (event: Recorded) => void;
 
@@ -62,6 +64,35 @@ export function openOffice(file: string) {
     }
   }
 
+  const unread = openUnread(db);
+  // Only in memory: after a restart nobody is writing anymore.
+  const replying = new Map<string, Where>();
+
+  function stopReplyingAfter(event: OfficeEvent) {
+    if (event.kind === "message") {
+      const where = replying.get(event.from);
+      if (where?.conversation === keyOf(event.to) && where.thread === event.thread) replying.delete(event.from);
+    }
+    // Someone who failed, for example, won't finish what they were writing.
+    if (event.kind === "status" && event.status.kind !== "working" && event.status.kind !== "talking") replying.delete(event.employee);
+  }
+
+  function waiting(): Record<string, Where> {
+    const waiting: Record<string, Where> = {};
+    for (const need of needsYou(state)) {
+      const question = need.kind === "question" && message(need.question);
+      if (question) waiting[need.employee] = { conversation: keyOf(question.to), thread: question.thread };
+    }
+    return waiting;
+  }
+
+  const signals = (): Signals => ({ unread: unread.now(), replying: Object.fromEntries(replying), waiting: waiting() });
+  const signalListeners = new Set<(signals: Signals) => void>();
+  function sendSignals() {
+    const now = signals();
+    for (const listener of signalListeners) listener(now);
+  }
+
   const insert = db.prepare<[string, string]>("INSERT INTO events (at, event) VALUES (?, ?)");
   // One transaction, so an event that can't have happened isn't kept either.
   const write = db.transaction((event: OfficeEvent) => {
@@ -70,7 +101,9 @@ export function openOffice(file: string) {
     const at = new Date().toISOString();
     const id = Number(insert.run(at, JSON.stringify(event)).lastInsertRowid);
     const recorded: Recorded = { ...event, id, at };
-    return { recorded, next: applyEvent(state, recorded) };
+    const next = applyEvent(state, recorded);
+    if (recorded.kind === "message") unread.add(recorded);
+    return { recorded, next };
   });
 
   const listeners = new Set<Listener>();
@@ -101,7 +134,9 @@ export function openOffice(file: string) {
     record(event: OfficeEvent): Recorded {
       const { recorded, next } = write(event);
       take(recorded, next);
+      stopReplyingAfter(recorded);
       deliver(recorded);
+      sendSignals();
       return recorded;
     },
     message,
@@ -122,6 +157,25 @@ export function openOffice(file: string) {
     listen(listener: Listener): () => void {
       listeners.add(listener);
       return () => void listeners.delete(listener);
+    },
+    signals,
+    /** Hears all signals again whenever one may have changed. Returns a function that stops it. */
+    listenToSignals(listener: (signals: Signals) => void): () => void {
+      signalListeners.add(listener);
+      return () => void signalListeners.delete(listener);
+    },
+    haveRead(read: HaveRead): void {
+      unread.remove(read);
+      sendSignals();
+    },
+    /**
+     * Shows where an employee is writing a message. It ends by itself once they send it there, or stop working. Pass
+     * `undefined` when they decide not to send anything.
+     */
+    setReplying(employee: string, where: Where | undefined): void {
+      if (where) replying.set(employee, where);
+      else replying.delete(employee);
+      sendSignals();
     },
     close(): void {
       db.close();
