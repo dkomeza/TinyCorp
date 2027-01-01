@@ -1,5 +1,6 @@
 // Scripted employees: a made-up day that stands in for real ones, so the page can be built and tested without them.
 import { setTimeout as sleep } from "node:timers/promises";
+import { keyOf } from "@tinycorp/shared/conversations";
 import { BOSS, type OfficeEvent, type Recipients, type Status } from "@tinycorp/shared/events";
 import type { Office } from "./office.ts";
 import { type Wake, wakeEmployees } from "./waking.ts";
@@ -83,6 +84,11 @@ export function playScriptedDay(office: Office, msBetweenEvents: number): void {
   const timer = setInterval(() => {
     if (next.done) clearInterval(timer);
     else next = day.next(office.record(next.value).id);
+    // Whoever speaks next spends the time until then writing it.
+    if (!next.done && next.value.kind === "message" && next.value.from !== BOSS) {
+      const { from, to, thread } = next.value;
+      office.setReplying(from, { conversation: keyOf(to), thread });
+    }
   }, msBetweenEvents);
 }
 
@@ -97,8 +103,9 @@ export function answerTheBoss(office: Office, msToAnswer: number): void {
     // They only read what colleagues write. Two of them answering each other would never stop.
     const fromTheBoss = events.filter((event) => event.kind === "message").filter(({ from }) => from === BOSS);
     if (fromTheBoss.length === 0) return;
-    await sleep(msToAnswer);
     for (const { to, thread } of fromTheBoss) {
+      office.setReplying(employee, { conversation: keyOf(to), thread });
+      await sleep(msToAnswer);
       office.record({ kind: "message", from: employee, to: to.kind === "people" ? to : { ...to, mentions: [] }, text: "Got it, thanks!", thread });
     }
     const status = office.now().employees[employee]?.kind;
