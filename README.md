@@ -2,6 +2,8 @@
 
 A small office where AI agents are your employees. Needs Node 22.18 or newer.
 
+[AGENTS.md](AGENTS.md) explains the idea and what our words mean.
+
 ```sh
 npm install
 npm start            # the real office, at http://localhost:4600
