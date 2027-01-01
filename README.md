@@ -5,7 +5,7 @@ A small office where AI agents are your employees. Needs Node 22.18 or newer.
 ```sh
 npm install
 npm start            # the real office, at http://localhost:4600
-npm run scripted     # the same with made-up employees, who play one short day
+npm run scripted     # the same with made-up employees, who play one short day and answer you
 npm test
 npm run check        # types
 ```
@@ -15,8 +15,14 @@ made-up one. There is no login yet, so the office only accepts connections from 
 
 ## Parts
 
-- `src/events.ts`: what can happen in the company.
-- `src/state.ts`: how each event changes the office. The server and the page share it.
-- `src/server/office.ts`: writes every event down, then passes it on.
-- `src/server/web.ts`: sends the page how everything is now, then each change.
-- `src/page`: a plain page, until the 3D office exists.
+- `packages/shared`: what the server and the page have to agree on. It runs in both, so it can't use Node or the browser.
+  - `events.ts`: what can happen in the company.
+  - `state.ts`: how each event changes the office.
+  - `conversations.ts`: which conversation a message belongs to and who can write there.
+  - `api.ts`: what the page and the server send each other.
+- `apps/server`: the office itself.
+  - `office.ts`: writes every event down, then passes it on.
+  - `web.ts`: sends the page how everything is now, then each change. Takes what you write.
+- `apps/page`: a plain page, until the 3D office exists.
+
+The apps can use `shared`, but never each other.

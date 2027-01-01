@@ -1,19 +1,27 @@
 // Scripted employees: a made-up day that stands in for real ones, so the page can be built and tested without them.
-import { BOSS, type OfficeEvent } from "../events.ts";
+import { BOSS, type OfficeEvent, type Recipients } from "@tinycorp/shared/events";
 import type { Office } from "./office.ts";
 
 const PM = "pm";
 const DEVELOPER = "developer";
+const GENERAL: Recipients = { kind: "channel", channel: "general", mentions: [] };
 
-/** `exportTask` and `loginTask` must be new to the office. */
-export function scriptedDay(exportTask: string, loginTask: string): OfficeEvent[] {
-  return [
+/** Both tasks must be new to the office. Each event has to be answered with its id, because replies need it. */
+export function* scriptedDay(exportTask: string, loginTask: string): Generator<OfficeEvent, void, number> {
+  const loginChannel = loginTask.toLowerCase();
+  yield* [
     { kind: "status", employee: PM, status: { kind: "working" } },
     { kind: "status", employee: DEVELOPER, status: { kind: "noWork" } },
-    { kind: "message", from: BOSS, to: { kind: "channel", channel: "general", mentions: [] }, text: "Morning! Can we get CSV export done today?" },
+    { kind: "message", from: BOSS, to: GENERAL, text: "Morning! Can we get CSV export done today?" },
     { kind: "task", task: exportTask, by: PM, what: "created", title: "Export the task list as CSV" },
     { kind: "task", task: exportTask, by: PM, what: "assigned", to: DEVELOPER },
     { kind: "message", from: PM, to: { kind: "channel", channel: "general", mentions: [DEVELOPER] }, text: "@developer this one is yours.", task: exportTask },
+  ] satisfies OfficeEvent[];
+
+  const plan = yield { kind: "message", from: DEVELOPER, to: GENERAL, text: "Here is how I'd build the export.", task: exportTask };
+  yield* [
+    { kind: "message", from: PM, to: GENERAL, text: "Keep it to one button, please.", thread: plan },
+    { kind: "message", from: DEVELOPER, to: GENERAL, text: "One button it is.", thread: plan },
     { kind: "task", task: exportTask, by: DEVELOPER, what: "started" },
     { kind: "status", employee: DEVELOPER, status: { kind: "working" } },
 
@@ -31,6 +39,8 @@ export function scriptedDay(exportTask: string, loginTask: string): OfficeEvent[
 
     { kind: "task", task: loginTask, by: BOSS, what: "created", title: "The login page is broken" },
     { kind: "task", task: loginTask, by: BOSS, what: "assigned", to: DEVELOPER },
+    { kind: "channel", channel: loginChannel, by: PM, what: "created", members: [PM, DEVELOPER] },
+    { kind: "message", from: PM, to: { kind: "channel", channel: loginChannel, mentions: [DEVELOPER] }, text: "@developer let's sort out the login page in here.", task: loginTask },
     { kind: "task", task: exportTask, by: DEVELOPER, what: "parked" },
     { kind: "task", task: loginTask, by: DEVELOPER, what: "started" },
     { kind: "task", task: loginTask, by: DEVELOPER, what: "blocked", reason: "failed" },
@@ -46,16 +56,29 @@ export function scriptedDay(exportTask: string, loginTask: string): OfficeEvent[
     { kind: "task", task: exportTask, by: DEVELOPER, what: "putOnDesk" },
     { kind: "task", task: exportTask, by: BOSS, what: "merged" },
     { kind: "status", employee: DEVELOPER, status: { kind: "usageLimit", resetsAt: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString() } },
-  ];
+  ] satisfies OfficeEvent[];
 }
 
 /** Plays one day, an event at a time. */
 export function playScriptedDay(office: Office, msBetweenEvents: number): void {
   const tasksSoFar = Object.keys(office.now().tasks).length;
-  const events = scriptedDay(`DEMO-${tasksSoFar + 1}`, `DEMO-${tasksSoFar + 2}`);
+  const day = scriptedDay(`DEMO-${tasksSoFar + 1}`, `DEMO-${tasksSoFar + 2}`);
+  let next = day.next();
   const timer = setInterval(() => {
-    const event = events.shift();
-    if (event) office.record(event);
-    else clearInterval(timer);
+    if (next.done) clearInterval(timer);
+    else next = day.next(office.record(next.value).id);
   }, msBetweenEvents);
+}
+
+/** Has made-up employees answer the boss where they were asked, so there is someone to talk to. */
+export function answerTheBoss(office: Office, msToAnswer: number): void {
+  office.listen((event) => {
+    if (event.kind !== "message" || event.from !== BOSS) return;
+    const { to, thread } = event;
+    const asked = to.kind === "people" ? to.people : to.mentions;
+    for (const employee of asked.filter((name) => name !== BOSS)) {
+      const answer: OfficeEvent = { kind: "message", from: employee, to: to.kind === "people" ? to : { ...to, mentions: [] }, text: "Got it, thanks!", thread };
+      setTimeout(() => office.record(answer), msToAnswer);
+    }
+  });
 }

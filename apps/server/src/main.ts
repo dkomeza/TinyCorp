@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { serve } from "@hono/node-server";
 import { openOffice } from "./office.ts";
-import { playScriptedDay } from "./scripted.ts";
+import { answerTheBoss, playScriptedDay } from "./scripted.ts";
 import { webFor } from "./web.ts";
 
 const { scripted } = parseArgs({ options: { scripted: { type: "boolean", default: false } } }).values;
@@ -19,5 +19,7 @@ const office = openOffice(join(folder, scripted ? "scripted.db" : "office.db"));
 // Only this computer can connect, because there is no login yet (TIN-10).
 serve({ fetch: webFor(office).fetch, hostname: "127.0.0.1", port }, () => {
   console.log(`The office is open at http://localhost:${port}`);
-  if (scripted) playScriptedDay(office, 1500);
+  if (!scripted) return;
+  answerTheBoss(office, 1000);
+  playScriptedDay(office, 1500);
 });
