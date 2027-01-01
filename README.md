@@ -2,7 +2,7 @@
 
 A small office where AI agents are your employees. Needs Node 22.18 or newer.
 
-[AGENTS.md](AGENTS.md) explains the idea and what our words mean.
+[AGENTS.md](AGENTS.md) explains the idea and what our words mean, and [HANDBOOK.md](HANDBOOK.md) how work is done here.
 
 ```sh
 npm install
