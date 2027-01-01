@@ -1,15 +1,15 @@
 import { keyOf } from "@tinycorp/shared/conversations";
-import type { Message } from "@tinycorp/shared/events";
+import type { Message, Recipients } from "@tinycorp/shared/events";
 import type { NeedsYou } from "@tinycorp/shared/needs-you";
 import { cn } from "cn";
 import { BellIcon, ClipboardCheckIcon, type LucideIcon, MessageCircleQuestionMarkIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { SidebarMenu, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
-import { chatWith, linkTo } from "./address.ts";
+import { SidebarMenu, SidebarMenuItem } from "@/components/ui/sidebar";
+import { chatWith, linkTo, titleOf } from "./address.ts";
 import { useLoaded } from "./requests.ts";
-import { SidebarLink } from "./sidebar-link.tsx";
+import { SidebarLink, useSidebarInSight } from "./sidebar-link.tsx";
 
 type Described = { headline: string; details?: string; link?: string };
 
@@ -18,7 +18,7 @@ export function describeNeed(need: NeedsYou, question?: Message): Described {
   switch (need.kind) {
     case "question":
       return {
-        headline: `${need.employee} is waiting for your answer`,
+        headline: `${need.employee} is waiting for your answer${question ? besidesDm(question.to) : ""}`,
         details: question?.text,
         link: linkTo(question ? { conversation: keyOf(question.to), thread: question.thread } : { conversation: chatWith([need.employee]) }),
       };
@@ -31,6 +31,12 @@ export function describeNeed(need: NeedsYou, question?: Message): Described {
     case "failure":
       return { headline: `${need.employee} ran into a problem`, details: need.why, link: linkTo({ conversation: chatWith([need.employee]) }) };
   }
+}
+
+/** Where a question was asked, unless that is the usual place: your own chat with whoever asks. */
+function besidesDm(to: Recipients): string {
+  if (to.kind === "channel") return ` in ${titleOf(to)}`;
+  return to.people.length > 2 ? ` in your chat with ${titleOf(to)}` : "";
 }
 
 const ICONS: Record<NeedsYou["kind"], LucideIcon> = {
@@ -57,9 +63,7 @@ export function NeedsYouList({ list }: { list: NeedsYou[] }) {
 
 /** Stands in for the list while the sidebar is out of sight. */
 export function NeedsYouCount({ list }: { list: NeedsYou[] }) {
-  const { isMobile, open } = useSidebar();
-  const canSeeList = !isMobile && open;
-  if (canSeeList || !list.length) return null;
+  if (useSidebarInSight() || !list.length) return null;
   return <Badge>{list.length === 1 ? "1 needs you" : `${list.length} need you`}</Badge>;
 }
 

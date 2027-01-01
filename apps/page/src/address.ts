@@ -1,6 +1,6 @@
 // What is open is part of the address, so it survives a refresh and the back button works.
 import { keyOf, placeFrom } from "@tinycorp/shared/conversations";
-import { BOSS } from "@tinycorp/shared/events";
+import { BOSS, type Place } from "@tinycorp/shared/events";
 import { useSyncExternalStore } from "react";
 
 export type Open = { conversation: string; thread?: number };
@@ -13,6 +13,10 @@ export function linkTo({ conversation, thread }: Open): string {
 
 export function chatWith(employees: string[]): string {
   return keyOf({ kind: "people", people: [BOSS, ...employees] });
+}
+
+export function titleOf(place: Place): string {
+  return place.kind === "channel" ? `#${place.channel}` : place.people.filter((name) => name !== BOSS).join(", ");
 }
 
 export function useOpen(): Open {

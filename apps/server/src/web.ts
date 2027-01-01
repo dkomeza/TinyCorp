@@ -1,7 +1,7 @@
 // What a browser can reach. Whoever uses it is the boss, because only this computer can connect.
 import { join } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { NewChannel, NewMessage, type PageUpdate } from "@tinycorp/shared/api";
+import { HaveRead, NewChannel, NewMessage, type PageUpdate } from "@tinycorp/shared/api";
 import { peopleIn, placeFrom, recipientsOf } from "@tinycorp/shared/conversations";
 import { BOSS } from "@tinycorp/shared/events";
 import { Refused } from "@tinycorp/shared/state";
@@ -41,11 +41,13 @@ export function webFor(office: Office) {
   web.get("/updates", (c) =>
     streamSSE(c, async (stream) => {
       const send = (update: PageUpdate) => stream.writeSSE({ data: JSON.stringify(update) });
-      // Nothing can happen between these two lines, so the page misses nothing and sees nothing twice.
+      // Nothing can happen between these three lines, so the page misses nothing and sees nothing twice.
       const stopListening = office.listen((event) => void send({ kind: "event", event }));
-      void send({ kind: "now", state: office.now() });
+      const stopListeningToSignals = office.listenToSignals((signals) => void send({ kind: "signals", signals }));
+      void send({ kind: "now", state: office.now(), signals: office.signals() });
       await new Promise<void>((resolve) => stream.onAbort(resolve));
       stopListening();
+      stopListeningToSignals();
     }),
   );
 
@@ -70,6 +72,11 @@ export function webFor(office: Office) {
     const conversation = conversations[key];
     const people = conversation ? peopleIn(conversation, Object.keys(employees)) : [];
     office.record({ kind: "message", from: BOSS, to: recipientsOf(text, placeFrom(key), people), text, thread, interrupts });
+    return c.body(null, 204);
+  });
+
+  web.post("/read", async (c) => {
+    office.haveRead(HaveRead.parse(await c.req.json()));
     return c.body(null, 204);
   });
 

@@ -9,12 +9,12 @@ import { OfficeSidebar } from "./sidebar.tsx";
 import { useOffice } from "./use-office.ts";
 
 function Page() {
-  const { state, connected } = useOffice();
+  const { state, signals, connected } = useOffice();
   useNotifications(state);
   const open = useOpen();
   return (
     <SidebarProvider className="h-svh">
-      {state && <OfficeSidebar state={state} open={open.conversation} />}
+      {state && signals && <OfficeSidebar state={state} signals={signals} open={open.conversation} />}
       <SidebarInset className="min-w-0">
         {!connected && (
           <div className="p-2">
@@ -24,7 +24,7 @@ function Page() {
             </Alert>
           </div>
         )}
-        {state && <OpenConversation state={state} open={open} connected={connected} />}
+        {state && signals && <OpenConversation state={state} signals={signals} open={open} connected={connected} />}
       </SidebarInset>
     </SidebarProvider>
   );
