@@ -20,9 +20,10 @@ export function openUnread(db: Database) {
   );
 
   return {
-    /** What you write yourself is never unread. */
+    /** What you write yourself is never unread, and neither is what employees say in chats without you. */
     add({ id, from, to, thread }: Recorded<Message>): void {
-      if (from !== BOSS) insert.run(id, keyOf(to), thread ?? null);
+      if (from === BOSS || (to.kind === "people" && !to.people.includes(BOSS))) return;
+      insert.run(id, keyOf(to), thread ?? null);
     },
     remove({ conversation, thread, upTo }: HaveRead): void {
       remove.run(conversation, thread ?? null, upTo);

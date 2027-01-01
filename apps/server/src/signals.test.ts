@@ -37,17 +37,18 @@ const unread = () => office.signals().unread;
 const replying = () => office.signals().replying;
 const waiting = () => office.signals().waiting;
 
-test("only what others wrote is unread, for each conversation by itself and also after a restart", () => {
+test("only what others wrote to you is unread, for each conversation by itself and also after a restart", () => {
   write(GENERAL);
   write(GENERAL, { from: "pm" });
   write(DM);
   write({ kind: "people", people: ["pm", "developer"] });
+  write({ kind: "people", people: ["pm", "developer", "boss"] });
   write({ kind: "people", people: ["pm", "boss"] }, { from: "boss" });
   restart();
   assert.deepEqual(unread(), {
     "#general": { messages: 2, threads: {} },
     "boss,developer": { messages: 1, threads: {} },
-    "developer,pm": { messages: 1, threads: {} },
+    "boss,developer,pm": { messages: 1, threads: {} },
   });
 });
 
