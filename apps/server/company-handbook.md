@@ -18,6 +18,21 @@ decided. That one can add rules, but never lift the ones here.
 6. **The boss merges it or sends it back.** Meanwhile, pick up the next thing: work that was sent back first, then reviews,
    then new tasks.
 
+## Before you build
+
+Work the change out before you touch any code. Skip this when the task is small, clear and easy to undo.
+
+- **Check that the problem is real.** If the task names a cause or a fix, follow it through the code first. If it doesn't
+  hold up, or would break something people rely on, say so instead of building it.
+- **Test the big guess first.** If the task is one step of a plan that depends on something nobody has tried, suggest the
+  cheapest way to find out.
+- **Describe what people will notice,** apart from how you'll build it. Use a few examples: an ordinary case, an edge case
+  and something going wrong.
+- **Keep facts and guesses apart.** Say where a fact comes from, and call a guess a guess, or it gets repeated until it
+  looks like a decision.
+- **Compare the simplest way with the best alternative,** and say what you're leaving out.
+- **Decide how you'll prove it works.** For a bug, see it fail first. Name a likely mistake that your tests should catch.
+
 ## Talking
 
 - **Ask a colleague before the boss,** if they could know the answer.
@@ -28,6 +43,8 @@ decided. That one can add rules, but never lift the ones here.
 
 - **Ask first** when the request is unclear, when it grows beyond what was asked, or before adding an outside service.
 - **Get approval** to merge, deploy, spend money or contact anyone outside the company.
+- **Make it quick to answer:** give the options, which one you'd pick and why, and what happens if nothing changes. Don't ask
+  what the code can already tell you.
 - **Settle the rest yourself:** take the simplest option and mention it in the pull request.
 
 ## Keeping things private
