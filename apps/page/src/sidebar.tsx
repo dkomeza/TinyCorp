@@ -2,14 +2,26 @@ import { type Conversation, keyOf } from "@tinycorp/shared/conversations";
 import { BOSS, type Status } from "@tinycorp/shared/events";
 import { needsYou } from "@tinycorp/shared/needs-you";
 import type { OfficeState, Task } from "@tinycorp/shared/state";
-import { type SubmitEvent, useState } from "react";
+import type { ComponentProps, ReactNode } from "react";
+import { Badge } from "@/components/ui/badge";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuItem,
+} from "@/components/ui/sidebar";
 import { chatWith, linkTo } from "./address.ts";
 import { titleOf } from "./conversation.tsx";
 import { NeedsYouList } from "./needs-you.tsx";
-import { createChannel } from "./requests.ts";
+import { NewChannel, NewChat } from "./new-conversation.tsx";
+import { SidebarLink } from "./sidebar-link.tsx";
 import { useVisitStart } from "./visit.ts";
 
-export function Sidebar({ state, open }: { state: OfficeState; open: string }) {
+export function OfficeSidebar({ state, open }: { state: OfficeState; open: string }) {
   const conversations = Object.values(state.conversations);
   const chats = conversations
     .filter((conversation) => conversation.kind === "people")
@@ -18,167 +30,135 @@ export function Sidebar({ state, open }: { state: OfficeState; open: string }) {
   const visitStart = useVisitStart();
   const finished = Object.entries(state.tasks).filter(([, { mergedAt }]) => mergedAt && mergedAt > visitStart);
   return (
-    <nav>
-      <h2>Needs you</h2>
-      <NeedsYouList list={needsYou(state)} />
+    <Sidebar>
+      <SidebarHeader>
+        <h1 className="px-2 text-base font-semibold">TinyCorp</h1>
+      </SidebarHeader>
+      <SidebarContent role="navigation" aria-label="Office">
+        <Section title="Needs you">
+          <NeedsYouList list={needsYou(state)} />
+        </Section>
 
-      {finished.length > 0 && (
-        <>
-          <h2>Finished since your last visit</h2>
-          <ul>
-            {finished.map(([id, task]) => (
-              <li key={id}>
-                <strong>{id}</strong> {task.title}
-              </li>
+        {finished.length > 0 && (
+          <Section title="Finished since your last visit">
+            <Tasks list={finished} />
+          </Section>
+        )}
+
+        <Section title="Channels" action={<NewChannel employees={employees} />}>
+          <Conversations list={conversations.filter((conversation) => conversation.kind === "channel")} open={open} />
+        </Section>
+
+        <Section title="Your chats" action={<NewChat employees={employees} />}>
+          <Conversations list={chats.filter(({ people }) => people.includes(BOSS))} open={open} />
+        </Section>
+
+        <Section title="Between employees">
+          <Conversations list={chats.filter(({ people }) => !people.includes(BOSS))} open={open} />
+        </Section>
+
+        <Section title="Employees">
+          <SidebarMenu>
+            {Object.entries(state.employees).map(([name, status]) => (
+              <Employee key={name} name={name} status={status} />
             ))}
-          </ul>
-        </>
-      )}
+          </SidebarMenu>
+        </Section>
 
-      <h2>Channels</h2>
-      <Conversations list={conversations.filter((conversation) => conversation.kind === "channel")} open={open} />
-      <details>
-        <summary>New channel</summary>
-        <NewChannel employees={employees} />
-      </details>
+        <Section title="Tasks">
+          <Tasks list={Object.entries(state.tasks)} />
+        </Section>
+      </SidebarContent>
+    </Sidebar>
+  );
+}
 
-      <h2>Your chats</h2>
-      <Conversations list={chats.filter(({ people }) => people.includes(BOSS))} open={open} />
-      <details>
-        <summary>New chat</summary>
-        <NewChat employees={employees} />
-      </details>
-
-      <h2>Between employees</h2>
-      <Conversations list={chats.filter(({ people }) => !people.includes(BOSS))} open={open} />
-
-      <h2>Employees</h2>
-      <ul>
-        {Object.entries(state.employees).map(([name, status]) => (
-          <li key={name}>
-            <a href={linkTo({ conversation: chatWith([name]) })}>{name}</a> <span className="quiet">{describeStatus(status)}</span>
-          </li>
-        ))}
-      </ul>
-
-      <h2>Tasks</h2>
-      <ul>
-        {Object.entries(state.tasks).map(([id, task]) => (
-          <li key={id}>
-            <strong>{id}</strong> {task.title} <span className="quiet">{describeTask(task)}</span>
-          </li>
-        ))}
-      </ul>
-    </nav>
+function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <SidebarGroup>
+      <SidebarGroupLabel asChild>
+        <h2>{title}</h2>
+      </SidebarGroupLabel>
+      {action}
+      <SidebarGroupContent>{children}</SidebarGroupContent>
+    </SidebarGroup>
   );
 }
 
 function Conversations({ list, open }: { list: Conversation[]; open: string }) {
-  if (!list.length) return <p className="quiet">None yet</p>;
+  if (!list.length) return <p className="px-2 text-sm text-muted-foreground">None yet</p>;
   return (
-    <ul>
+    <SidebarMenu>
       {list.map((conversation) => {
         const key = keyOf(conversation);
         return (
-          <li key={key}>
-            <a href={linkTo({ conversation: key })} aria-current={key === open ? "page" : undefined}>
-              {titleOf(conversation)}
-            </a>
-          </li>
+          <SidebarMenuItem key={key}>
+            <SidebarLink href={linkTo({ conversation: key })} isActive={key === open}>
+              <span>{titleOf(conversation)}</span>
+            </SidebarLink>
+          </SidebarMenuItem>
         );
       })}
+    </SidebarMenu>
+  );
+}
+
+function Employee({ name, status }: { name: string; status: Status }) {
+  const { label, details, variant } = describeStatus(status);
+  return (
+    <SidebarMenuItem>
+      <SidebarLink href={linkTo({ conversation: chatWith([name]) })}>
+        <div className="grid min-w-0 flex-1 gap-0.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="truncate">{name}</span>
+            <Badge variant={variant}>{label}</Badge>
+          </div>
+          {details && <p className="text-xs text-muted-foreground">{details}</p>}
+        </div>
+      </SidebarLink>
+    </SidebarMenuItem>
+  );
+}
+
+function Tasks({ list }: { list: [id: string, task: Task][] }) {
+  if (!list.length) return <p className="px-2 text-sm text-muted-foreground">None yet</p>;
+  return (
+    <ul className="grid gap-3 px-2 py-1 text-sm">
+      {list.map(([id, { title, stage, assignee, parked, blocked }]) => (
+        <li key={id} className="grid gap-1 wrap-anywhere">
+          <p>
+            <span className="text-muted-foreground">{id}</span> {title}
+          </p>
+          <div className="flex flex-wrap items-center gap-1">
+            <Badge variant="outline">{STAGES[stage]}</Badge>
+            {parked && <Badge variant="outline">parked</Badge>}
+            {blocked && <Badge variant={blocked === "failed" ? "destructive" : "secondary"}>blocked: {BLOCK_REASONS[blocked]}</Badge>}
+            {assignee && <span className="text-xs text-muted-foreground">{assignee}</span>}
+          </div>
+        </li>
+      ))}
     </ul>
   );
 }
 
-function NewChat({ employees }: { employees: string[] }) {
-  const [picked, setPicked] = useState<string[]>([]);
-  function start(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    location.hash = linkTo({ conversation: chatWith(picked) });
-    setPicked([]);
-  }
-  return (
-    <form onSubmit={start}>
-      <PickEmployees employees={employees} picked={picked} onPick={setPicked} />
-      <button disabled={!picked.length}>Start</button>
-    </form>
-  );
-}
+type DescribedStatus = { label: string; details?: string; variant: ComponentProps<typeof Badge>["variant"] };
 
-function NewChannel({ employees }: { employees: string[] }) {
-  const [name, setName] = useState("");
-  const [forEveryone, setForEveryone] = useState(true);
-  const [picked, setPicked] = useState<string[]>([]);
-  const [error, setError] = useState<string>();
-
-  async function create(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const channel = name.trim().toLowerCase().replaceAll(/\s+/g, "-");
-    setError(undefined);
-    try {
-      await createChannel({ channel, members: forEveryone ? "everyone" : picked });
-      location.hash = linkTo({ conversation: keyOf({ kind: "channel", channel }) });
-      setName("");
-      setPicked([]);
-    } catch (error) {
-      setError((error as Error).message);
-    }
-  }
-
-  return (
-    <form onSubmit={create}>
-      <label>
-        Name <input value={name} onChange={(event) => setName(event.target.value)} />
-      </label>
-      <label>
-        <input type="checkbox" checked={forEveryone} onChange={(event) => setForEveryone(event.target.checked)} /> Everyone is in it, such
-        as for a project
-      </label>
-      {!forEveryone && <PickEmployees employees={employees} picked={picked} onPick={setPicked} />}
-      <button disabled={!name.trim() || (!forEveryone && !picked.length)}>Create</button>
-      {error && <p role="alert">{error}</p>}
-    </form>
-  );
-}
-
-type Picking = { employees: string[]; picked: string[]; onPick: (picked: string[]) => void };
-
-function PickEmployees({ employees, picked, onPick }: Picking) {
-  if (!employees.length) return <p className="quiet">There are no employees yet.</p>;
-  return (
-    <fieldset>
-      <legend>Who is in it, besides you</legend>
-      {employees.map((name) => (
-        <label key={name}>
-          <input
-            type="checkbox"
-            checked={picked.includes(name)}
-            onChange={(event) => onPick(event.target.checked ? [...picked, name] : picked.filter((other) => other !== name))}
-          />{" "}
-          {name}
-        </label>
-      ))}
-    </fieldset>
-  );
-}
-
-function describeStatus(status: Status): string {
+function describeStatus(status: Status): DescribedStatus {
   switch (status.kind) {
     case "working":
-      return "is working";
+      return { label: "working", variant: "secondary" };
     case "talking":
-      return `is talking with ${status.with.join(", ")}`;
+      return { label: "talking", details: `With ${status.with.join(", ")}`, variant: "secondary" };
     case "inLine":
-      return "is waiting for you";
+      return { label: "waiting for you", variant: "default" };
     case "noWork":
-      return "has no work";
+      return { label: "no work", variant: "outline" };
     case "onBreak":
-      return "is on a break";
+      return { label: "on a break", variant: "outline" };
     case "failed":
-      return `ran into a problem: ${status.why}`;
+      return { label: "ran into a problem", details: status.why, variant: "destructive" };
     case "usageLimit":
-      return `reached a usage limit, back at ${new Date(status.resetsAt).toLocaleString()}`;
+      return { label: "usage limit", details: `Back at ${new Date(status.resetsAt).toLocaleString()}`, variant: "outline" };
   }
 }
 
@@ -196,7 +176,3 @@ const BLOCK_REASONS: Record<NonNullable<Task["blocked"]>, string> = {
   usageLimit: "until a usage limit resets",
   failed: "something failed",
 };
-
-function describeTask({ stage, assignee, parked, blocked }: Task): string {
-  return [STAGES[stage], assignee, parked && "parked", blocked && `blocked: ${BLOCK_REASONS[blocked]}`].filter(Boolean).join(", ");
-}

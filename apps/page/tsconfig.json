@@ -2,7 +2,11 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "lib": ["esnext", "dom", "dom.iterable"],
-    "jsx": "react-jsx"
+    "jsx": "react-jsx",
+    // Vite puts the page together, and shadcn's components rely on how it finds files.
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "paths": { "@/*": ["./src/*"] }
   },
   // Not vite.config.ts, because Vite's types would bring Node's along.
   "include": ["src"],
