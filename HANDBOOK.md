@@ -3,8 +3,8 @@
 How work is done on TinyCorp itself, and what was already decided. Read it before every task.
 
 It adds to the [company handbook](apps/server/company-handbook.md), which has the rules for every workspace: how a task
-goes, when to ask the boss and what stays private. The office will give that one to every employee (TIN-30). Until then,
-read it here.
+goes, how to write and review code, when to ask the boss and what stays private. The office will give that one to every
+employee (TIN-30). Until then, read it here.
 
 [AGENTS.md](AGENTS.md) explains the words used here, and [README.md](README.md) how to run everything and what each part
 does. Some of what follows is agreed but not built yet.
@@ -21,9 +21,8 @@ does. Some of what follows is agreed but not built yet.
 ## Writing code
 
 - **Plain words everywhere:** in code, on the page and in pull requests. Use the ones from the glossary.
-- **Comments say why,** for what the code can't show. Name the issue if a later one will change it.
-- **One place for each rule.** What the server and the page both need goes in `packages/shared`.
-- **Keep it direct.** Don't add options or layers for something that might come later.
+- **Name the issue in a comment** if a later one will change what it explains.
+- **Rules that the server and the page both need** go in `packages/shared`.
 - **Node runs the TypeScript as it is,** so relative imports end in `.ts`, and syntax that needs compiling, such as `enum`,
   doesn't work. Only the page has a build step.
 - **Tests sit next to the code** in `*.test.ts`, and check what someone would notice. Use a real office with a temporary
