@@ -38,7 +38,7 @@ change. This repo is public, so nothing private goes in.
 | Workspace | A piece of software the company works on, such as TinyCorp, with its own tracker. As in Linear |
 | Project | A larger piece of work inside a workspace, with an end, such as "Public office". As in Linear |
 | Task | One piece of work, usually with its own branch. Not tied to a thread: either can exist without the other |
-| Tracker | Where a workspace keeps its tasks, such as GitHub Issues. Nothing outside its connection depends on which one it is |
+| Tracker | Where a workspace keeps its tasks, such as Linear. Nothing outside its connection depends on which one it is |
 | Stage | How far a task is: to do, building, review, approval, then merged or cancelled |
 | Blocked | The task can't go on until a question is answered, a usage limit resets or a failure is dealt with. It keeps its stage |
 | Parked | Put aside for another task, to pick up later |
